@@ -1,6 +1,7 @@
 import type { NextAuthOptions } from "next-auth";
 import CredentialsProvider from "next-auth/providers/credentials";
 import { getServerSession as nextGetServerSession } from "next-auth";
+import { clearAuthFailures, registerAuthFailure } from "@/lib/rate-limit";
 
 function teamEmails(): string[] {
   return (process.env.TEAM_EMAILS ?? "")
@@ -28,8 +29,14 @@ export const authOptions: NextAuthOptions = {
         const email = credentials?.email?.trim().toLowerCase();
         const password = credentials?.password ?? "";
         const expected = process.env.TEAM_PASSWORD ?? "";
-        if (!email || !expected || password !== expected) return null;
-        if (!isTeamEmail(email)) return null;
+        const key = email || "unknown";
+
+        if (!email || !expected || password !== expected || !isTeamEmail(email)) {
+          await registerAuthFailure(key);
+          return null;
+        }
+
+        clearAuthFailures(key);
         return { id: email, email, name: email.split("@")[0] };
       },
     }),
