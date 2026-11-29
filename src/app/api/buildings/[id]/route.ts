@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getSession, isTeamEmail, requireTeam } from "@/lib/auth";
+import { photoMediaUrl } from "@/lib/storage";
 import { PhotoVisibility } from "@prisma/client";
 import { z } from "zod";
 
@@ -32,6 +33,7 @@ export async function GET(_req: Request, ctx: Ctx) {
     ...building,
     photos: building.photos.map((p) => ({
       ...p,
+      url: photoMediaUrl(p.id),
       tags: p.tags.map((t) => t.tag),
     })),
     isTeam,

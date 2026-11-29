@@ -41,7 +41,9 @@ yarn-error.log*
 *.tsbuildinfo
 next-env.d.ts
 
-# local photo uploads
+# local photo uploads (private disk; served via /api/media)
+/data/uploads/*
+!/data/uploads/.gitkeep
 /public/uploads/*
 !/public/uploads/.gitkeep
 

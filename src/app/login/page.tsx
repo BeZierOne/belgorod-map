@@ -24,7 +24,7 @@ export default function LoginPage() {
     });
     setLoading(false);
     if (res?.error) {
-      setError("Неверный email или пароль, либо email не в whitelist команды");
+      setError("Неверный email или пароль");
       return;
     }
     router.push("/");
@@ -40,7 +40,7 @@ export default function LoginPage() {
         <div>
           <h1 className="text-2xl font-bold text-ink">Вход команды</h1>
           <p className="mt-1 text-sm text-[#515151]">
-            Доступ только по whitelist email (`TEAM_EMAILS`)
+            Вход только для участников команды
           </p>
         </div>
         <label className="block text-sm text-ink">
