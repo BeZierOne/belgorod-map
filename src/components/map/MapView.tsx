@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import * as maplibregl from "maplibre-gl";
-import type { Map, GeoJSONSource } from "maplibre-gl";
+import type { Map, GeoJSONSource, MapLayerMouseEvent } from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 import { BELGOROD_CENTER, BELGOROD_ZOOM, DEFAULT_MAP_STYLE } from "@/lib/default-style";
 import { TagFilter } from "./TagFilter";
@@ -38,17 +38,31 @@ export function MapView() {
     const res = await fetch(`/api/buildings${q}`);
     const fc = await res.json();
 
+    if (!map.isStyleLoaded()) {
+      map.once("idle", () => {
+        void loadBuildings();
+      });
+      return;
+    }
+
     const source = map.getSource("buildings") as GeoJSONSource | undefined;
-    if (source) source.setData(fc);
-    else {
-      map.addSource("buildings", { type: "geojson", data: fc });
+    if (source) {
+      source.setData(fc);
+    } else {
+      map.addSource("buildings", {
+        type: "geojson",
+        data: fc,
+        promoteId: "id",
+      });
+      // High-contrast fill so footprints read on OSM beige buildings
       map.addLayer({
         id: "buildings-fill",
         type: "fill",
         source: "buildings",
         paint: {
-          "fill-color": "#8b4513",
-          "fill-opacity": 0.45,
+          "fill-color": "#c45c26",
+          "fill-opacity": 0.55,
+          "fill-outline-color": "#5c1a00",
         },
       });
       map.addLayer({
@@ -56,21 +70,34 @@ export function MapView() {
         type: "line",
         source: "buildings",
         paint: {
-          "line-color": "#2c2416",
-          "line-width": 1.6,
+          "line-color": "#3b1408",
+          "line-width": [
+            "interpolate",
+            ["linear"],
+            ["zoom"],
+            13,
+            0.8,
+            16,
+            2.2,
+          ],
+          "line-opacity": 0.95,
         },
       });
-      map.on("click", "buildings-fill", (e) => {
+      const openBuilding = (e: MapLayerMouseEvent) => {
         const f = e.features?.[0];
         const id = (f?.properties as { id?: string } | undefined)?.id;
         if (id) setSelectedId(id);
-      });
-      map.on("mouseenter", "buildings-fill", () => {
-        map.getCanvas().style.cursor = "pointer";
-      });
-      map.on("mouseleave", "buildings-fill", () => {
-        map.getCanvas().style.cursor = "";
-      });
+      };
+      map.on("click", "buildings-fill", openBuilding);
+      map.on("click", "buildings-outline", openBuilding);
+      for (const layerId of ["buildings-fill", "buildings-outline"]) {
+        map.on("mouseenter", layerId, () => {
+          map.getCanvas().style.cursor = "pointer";
+        });
+        map.on("mouseleave", layerId, () => {
+          map.getCanvas().style.cursor = "";
+        });
+      }
     }
 
     clearMarkers();

@@ -28,4 +28,4 @@ export const DEFAULT_MAP_STYLE = {
 };
 
 export const BELGOROD_CENTER: [number, number] = [36.587, 50.595];
-export const BELGOROD_ZOOM = 15;
+export const BELGOROD_ZOOM = 15.4;
