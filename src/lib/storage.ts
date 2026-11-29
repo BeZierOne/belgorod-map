@@ -6,7 +6,7 @@ import { randomUUID } from "crypto";
  * Private local storage under data/uploads (not Next static public/).
  * Bytes are served only via /api/media/* with visibility checks.
  */
-export function useRemoteStorage(): boolean {
+export function isRemoteStorageEnabled(): boolean {
   return Boolean(process.env.S3_BUCKET && process.env.S3_ENDPOINT);
 }
 
@@ -108,7 +108,7 @@ export async function saveUpload(
     throw new UploadError("Допустимы только JPEG, PNG, GIF или WebP");
   }
 
-  if (useRemoteStorage()) {
+  if (isRemoteStorageEnabled()) {
     console.warn(
       "[storage] S3_BUCKET set but remote upload not wired yet; saving locally",
     );
