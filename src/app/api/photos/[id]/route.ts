@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireTeam } from "@/lib/auth";
-import { deleteUpload, photoMediaUrl } from "@/lib/storage";
+import { deleteUpload, normalizeStorageKey, photoMediaUrl } from "@/lib/storage";
 import { PhotoVisibility } from "@prisma/client";
 import { z } from "zod";
 
@@ -64,11 +64,6 @@ export async function DELETE(_req: Request, ctx: Ctx) {
     return NextResponse.json({ error: "Не найдено" }, { status: 404 });
   }
   await prisma.photo.delete({ where: { id } });
-  const key = existing.url.startsWith("/uploads/")
-    ? existing.url.slice("/uploads/".length)
-    : existing.url.startsWith("/")
-      ? null
-      : existing.url;
-  await deleteUpload(key);
+  await deleteUpload(normalizeStorageKey(existing.url));
   return NextResponse.json({ ok: true });
 }

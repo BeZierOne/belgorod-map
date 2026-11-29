@@ -1,11 +1,7 @@
 import { NextResponse } from "next/server";
-import { readFile } from "fs/promises";
 import { prisma } from "@/lib/prisma";
 import { requireTeam } from "@/lib/auth";
-import {
-  absoluteUploadPath,
-  mimeForStorageKey,
-} from "@/lib/storage";
+import { normalizeStorageKey, readUpload, UploadError } from "@/lib/storage";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -25,30 +21,27 @@ export async function GET(_req: Request, ctx: Ctx) {
     return NextResponse.json({ error: "Не найдено" }, { status: 404 });
   }
 
-  const key = item.attachmentUrl.startsWith("/uploads/")
-    ? item.attachmentUrl.slice("/uploads/".length)
-    : item.attachmentUrl.startsWith("/")
-      ? null
-      : item.attachmentUrl;
-
+  const key = normalizeStorageKey(item.attachmentUrl);
   if (!key) {
     return NextResponse.json({ error: "Файл недоступен" }, { status: 404 });
   }
 
   try {
-    const buf = await readFile(absoluteUploadPath(key));
-    const mime = mimeForStorageKey(key);
-    return new NextResponse(new Uint8Array(buf), {
+    const { bytes, mime } = await readUpload(key);
+    return new NextResponse(new Uint8Array(bytes), {
       status: 200,
       headers: {
         "Content-Type": mime,
-        "Content-Length": String(buf.byteLength),
+        "Content-Length": String(bytes.byteLength),
         "Cache-Control": "private, no-store",
         "X-Content-Type-Options": "nosniff",
         "Content-Disposition": "inline",
       },
     });
-  } catch {
+  } catch (e) {
+    if (e instanceof UploadError) {
+      return NextResponse.json({ error: e.message }, { status: e.status });
+    }
     return NextResponse.json({ error: "Файл не найден" }, { status: 404 });
   }
 }

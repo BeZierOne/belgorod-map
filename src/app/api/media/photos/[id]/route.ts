@@ -1,11 +1,7 @@
 import { NextResponse } from "next/server";
-import { readFile } from "fs/promises";
 import { prisma } from "@/lib/prisma";
 import { getSession, isTeamEmail } from "@/lib/auth";
-import {
-  absoluteUploadPath,
-  mimeForStorageKey,
-} from "@/lib/storage";
+import { normalizeStorageKey, readUpload, UploadError } from "@/lib/storage";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -26,25 +22,18 @@ export async function GET(_req: Request, ctx: Ctx) {
     }
   }
 
-  // Legacy rows may still point at /uploads/...; refuse static public paths.
-  const key = photo.url.startsWith("/uploads/")
-    ? photo.url.slice("/uploads/".length)
-    : photo.url.startsWith("/")
-      ? null
-      : photo.url;
-
+  const key = normalizeStorageKey(photo.url);
   if (!key) {
     return NextResponse.json({ error: "Файл недоступен" }, { status: 404 });
   }
 
   try {
-    const buf = await readFile(absoluteUploadPath(key));
-    const mime = mimeForStorageKey(key);
-    return new NextResponse(new Uint8Array(buf), {
+    const { bytes, mime } = await readUpload(key);
+    return new NextResponse(new Uint8Array(bytes), {
       status: 200,
       headers: {
         "Content-Type": mime,
-        "Content-Length": String(buf.byteLength),
+        "Content-Length": String(bytes.byteLength),
         "Cache-Control":
           photo.visibility === "team_only"
             ? "private, no-store"
@@ -53,7 +42,10 @@ export async function GET(_req: Request, ctx: Ctx) {
         "Content-Disposition": "inline",
       },
     });
-  } catch {
+  } catch (e) {
+    if (e instanceof UploadError) {
+      return NextResponse.json({ error: e.message }, { status: e.status });
+    }
     return NextResponse.json({ error: "Файл не найден" }, { status: 404 });
   }
 }
