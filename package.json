@@ -12,7 +12,8 @@
     "db:seed": "tsx scripts/seed-tags.ts && tsx scripts/seed-style.ts",
     "db:import-osm": "tsx scripts/import-osm-xml.ts",
     "db:import-osm-overpass": "tsx scripts/import-osm.ts",
-    "db:studio": "prisma studio"
+    "db:studio": "prisma studio",
+    "postinstall": "node -e \"require('fs').copyFileSync('node_modules/maplibre-gl/dist/maplibre-gl-worker.mjs','public/maplibre-gl-worker.mjs')\""
   },
   "dependencies": {
     "@prisma/client": "^5.22.0",

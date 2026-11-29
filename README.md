@@ -5,7 +5,7 @@
 ## Стек
 
 - **Next.js** (App Router) + TypeScript + Tailwind
-- **MapLibre GL JS** — карта и кастомный JSON-стиль
+- **MapLibre GL JS** — карта и кастомный JSON-стиль (worker лежит в `public/maplibre-gl-worker.mjs`, иначе Turbopack ломает GeoJSON-слои)
 - **PostgreSQL + Prisma** — здания, фото, теги, стили, заявки
 - **Auth.js (NextAuth)** — вход команды по whitelist email (`TEAM_EMAILS`)
 - Фото: локально в `public/uploads` (хуки env под S3/R2 на деплой)

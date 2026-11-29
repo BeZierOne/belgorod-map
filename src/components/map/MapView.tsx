@@ -1,9 +1,9 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import * as maplibregl from "maplibre-gl";
 import type { Map, GeoJSONSource, MapLayerMouseEvent } from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
+import { ensureMapLibreWorker, maplibregl } from "@/lib/maplibre-setup";
 import { BELGOROD_CENTER, BELGOROD_ZOOM, DEFAULT_MAP_STYLE } from "@/lib/default-style";
 import { TagFilter } from "./TagFilter";
 import { BuildingPanel } from "./BuildingPanel";
@@ -139,6 +139,7 @@ export function MapView() {
     let cancelled = false;
 
     async function init() {
+      ensureMapLibreWorker();
       let style: object = DEFAULT_MAP_STYLE;
       try {
         const res = await fetch("/api/styles");
@@ -158,6 +159,9 @@ export function MapView() {
       });
       map.addControl(new maplibregl.NavigationControl(), "bottom-right");
       mapRef.current = map;
+      if (process.env.NODE_ENV === "development") {
+        (window as unknown as { __belgorodMap?: Map }).__belgorodMap = map;
+      }
       map.on("load", () => {
         setReady(true);
       });
