@@ -1,6 +1,7 @@
 /**
  * Idempotent seed for local + hosted builds.
- * Tags/style always upserted; OSM buildings imported only when the table is empty.
+ * Tags/style always upserted; buildings from offline fixture when empty
+ * (OSM network import is a fallback only — must not break hosted builds).
  */
 import { PrismaClient } from "@prisma/client";
 import { spawnSync } from "node:child_process";
@@ -8,15 +9,21 @@ import { resolve } from "node:path";
 
 const prisma = new PrismaClient();
 
-function runScript(file: string) {
+function runScript(file: string, opts?: { allowFail?: boolean }) {
   const tsxBin = resolve("node_modules", ".bin", "tsx");
   const result = spawnSync(tsxBin, [resolve("scripts", file)], {
     stdio: "inherit",
     env: process.env,
   });
   if (result.status !== 0) {
-    throw new Error(`Seed step failed: ${file} (exit ${result.status ?? "null"})`);
+    const msg = `Seed step failed: ${file} (exit ${result.status ?? "null"})`;
+    if (opts?.allowFail) {
+      console.warn(`ensure-seed: ${msg}`);
+      return false;
+    }
+    throw new Error(msg);
   }
+  return true;
 }
 
 async function main() {
@@ -30,12 +37,21 @@ async function main() {
 
   const buildingCount = await prisma.building.count();
   if (buildingCount > 0) {
-    console.log(`ensure-seed: ${buildingCount} buildings already present, skip OSM`);
+    console.log(`ensure-seed: ${buildingCount} buildings already present, skip`);
     return;
   }
 
-  console.log("ensure-seed: no buildings — importing OSM footprints");
-  runScript("import-osm-xml.ts");
+  console.log("ensure-seed: no buildings — loading offline fixture");
+  if (runScript("seed-buildings-fixture.ts", { allowFail: true })) {
+    return;
+  }
+
+  console.warn("ensure-seed: fixture failed — trying OSM XML (may be blocked on host)");
+  if (!runScript("import-osm-xml.ts", { allowFail: true })) {
+    console.warn(
+      "ensure-seed: continuing without buildings; map may be empty until reseed",
+    );
+  }
 }
 
 main()
