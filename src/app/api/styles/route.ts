@@ -64,9 +64,3 @@ export async function POST(req: Request) {
   });
   return NextResponse.json(created);
 }
-
-export async function PUT() {
-  // list all for editor
-  const styles = await prisma.mapStyle.findMany({ orderBy: { updatedAt: "desc" } });
-  return NextResponse.json(styles);
-}

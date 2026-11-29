@@ -33,3 +33,9 @@ a {
   color: inherit;
   text-decoration: none;
 }
+
+/* MapLibre host must fill its absolutely positioned parent */
+.maplibregl-map {
+  width: 100%;
+  height: 100%;
+}

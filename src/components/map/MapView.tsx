@@ -7,7 +7,7 @@ import "maplibre-gl/dist/maplibre-gl.css";
 import { BELGOROD_CENTER, BELGOROD_ZOOM, DEFAULT_MAP_STYLE } from "@/lib/default-style";
 import { TagFilter } from "./TagFilter";
 import { BuildingPanel } from "./BuildingPanel";
-import { useSession } from "next-auth/react";
+import { signOut, useSession } from "next-auth/react";
 import Link from "next/link";
 
 type Tag = { id: string; slug: string; nameRu: string };
@@ -48,7 +48,7 @@ export function MapView() {
         source: "buildings",
         paint: {
           "fill-color": "#8b4513",
-          "fill-opacity": 0.28,
+          "fill-opacity": 0.45,
         },
       });
       map.addLayer({
@@ -57,7 +57,7 @@ export function MapView() {
         source: "buildings",
         paint: {
           "line-color": "#2c2416",
-          "line-width": 1.2,
+          "line-width": 1.6,
         },
       });
       map.on("click", "buildings-fill", (e) => {
@@ -151,7 +151,10 @@ export function MapView() {
 
   return (
     <div className="relative h-[100dvh] w-full overflow-hidden bg-[#1a1610]">
-      <div ref={mapContainer} className="absolute inset-0" />
+      {/* Wrapper keeps absolute fill; MapLibre sets position:relative on the canvas host */}
+      <div className="absolute inset-0">
+        <div ref={mapContainer} className="h-full w-full" />
+      </div>
 
       <header className="pointer-events-none absolute left-0 right-0 top-0 z-10 p-3 sm:p-4">
         <div className="pointer-events-auto mx-auto flex max-w-6xl flex-col gap-3">
@@ -178,6 +181,13 @@ export function MapView() {
                   <span className="rounded bg-[#2c2416] px-2 py-1 text-[11px] text-[#f3e9d7]">
                     команда
                   </span>
+                  <button
+                    type="button"
+                    onClick={() => void signOut({ callbackUrl: "/" })}
+                    className="rounded px-2 py-1 text-xs text-[#5c4f3a] hover:bg-[#2c2416]/10"
+                  >
+                    Выйти
+                  </button>
                 </>
               ) : (
                 <Link
