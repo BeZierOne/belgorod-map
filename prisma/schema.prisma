@@ -1,0 +1,109 @@
+// Belgorod map MVP — Prisma + PostgreSQL
+// Geometry: GeoJSON stored in Json fields (PostGIS not required for MVP).
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum PhotoVisibility {
+  public
+  team_only
+}
+
+enum CorrectionStatus {
+  pending
+  approved
+  rejected
+}
+
+enum CorrectionType {
+  building
+  photo
+  tag
+  other
+}
+
+model Building {
+  id          String   @id @default(cuid())
+  name        String?
+  address     String?
+  note        String?
+  year        Int?
+  status      String?
+  /// GeoJSON Polygon / MultiPolygon
+  geometry    Json
+  centroidLat Float
+  centroidLng Float
+  osmId       String?  @unique
+  photos      Photo[]
+  corrections CorrectionRequest[]
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([centroidLat, centroidLng])
+}
+
+model Photo {
+  id         String          @id @default(cuid())
+  buildingId String
+  building   Building        @relation(fields: [buildingId], references: [id], onDelete: Cascade)
+  url        String
+  caption    String?
+  year       Int?
+  visibility PhotoVisibility @default(public)
+  order      Int             @default(0)
+  lat        Float?
+  lng        Float?
+  tags       PhotoTag[]
+  createdAt  DateTime        @default(now())
+  updatedAt  DateTime        @updatedAt
+
+  @@index([buildingId])
+  @@index([visibility])
+}
+
+model Tag {
+  id      String     @id @default(cuid())
+  slug    String     @unique
+  nameRu  String
+  photos  PhotoTag[]
+}
+
+model PhotoTag {
+  photoId String
+  tagId   String
+  photo   Photo  @relation(fields: [photoId], references: [id], onDelete: Cascade)
+  tag     Tag    @relation(fields: [tagId], references: [id], onDelete: Cascade)
+
+  @@id([photoId, tagId])
+}
+
+model MapStyle {
+  id        String   @id @default(cuid())
+  name      String
+  styleJson Json
+  isActive  Boolean  @default(false)
+  isDraft   Boolean  @default(false)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model CorrectionRequest {
+  id            String           @id @default(cuid())
+  type          CorrectionType   @default(other)
+  text          String
+  contact       String?
+  status        CorrectionStatus @default(pending)
+  buildingId    String?
+  building      Building?        @relation(fields: [buildingId], references: [id], onDelete: SetNull)
+  attachmentUrl String?
+  createdAt     DateTime         @default(now())
+  updatedAt     DateTime         @updatedAt
+
+  @@index([status])
+}
