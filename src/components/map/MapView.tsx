@@ -4,7 +4,13 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { Map, GeoJSONSource, MapLayerMouseEvent } from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 import { ensureMapLibreWorker, maplibregl } from "@/lib/maplibre-setup";
-import { BELGOROD_CENTER, BELGOROD_ZOOM, DEFAULT_MAP_STYLE } from "@/lib/default-style";
+import {
+  BELGOROD_CENTER,
+  BELGOROD_MAX_BOUNDS,
+  BELGOROD_MIN_ZOOM,
+  BELGOROD_ZOOM,
+  DEFAULT_MAP_STYLE,
+} from "@/lib/default-style";
 import { TagFilter } from "./TagFilter";
 import { MapHeader } from "./MapHeader";
 import { BuildingPanel } from "./BuildingPanel";
@@ -244,6 +250,9 @@ export function MapView() {
         style: style as maplibregl.StyleSpecification,
         center: BELGOROD_CENTER,
         zoom: BELGOROD_ZOOM,
+        minZoom: BELGOROD_MIN_ZOOM,
+        maxBounds: BELGOROD_MAX_BOUNDS,
+        renderWorldCopies: false,
         attributionControl: { compact: true },
       });
       map.addControl(new maplibregl.NavigationControl(), "bottom-right");

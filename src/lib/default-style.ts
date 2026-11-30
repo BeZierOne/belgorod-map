@@ -29,3 +29,15 @@ export const DEFAULT_MAP_STYLE = {
 
 export const BELGOROD_CENTER: [number, number] = [36.587, 50.595];
 export const BELGOROD_ZOOM = 15.4;
+
+/** Lowest zoom that still keeps the city in view (blocks country-scale zoom-out). */
+export const BELGOROD_MIN_ZOOM = 12;
+
+/**
+ * Soft pad around Belgorod urban area (SW → NE).
+ * MapLibre keeps the viewport inside these bounds so panning/zoom cannot leave the city.
+ */
+export const BELGOROD_MAX_BOUNDS: [[number, number], [number, number]] = [
+  [36.40, 50.48],
+  [36.78, 50.70],
+];
