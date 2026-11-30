@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Source_Serif_4 } from "next/font/google";
 import { Providers } from "@/components/providers";
 import "./globals.css";
+import "@/components/ui/tokens.css";
 
 const sourceSerif = Source_Serif_4({
   subsets: ["latin", "cyrillic"],

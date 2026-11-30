@@ -8,7 +8,7 @@ import { randomUUID } from "crypto";
  * are reserved for production — when S3_BUCKET is set, callers should prefer remote upload
  * (stubbed here with a clear message so deploy can wire AWS SDK / R2 later).
  */
-export function useRemoteStorage(): boolean {
+export function isRemoteStorageEnabled(): boolean {
   return Boolean(process.env.S3_BUCKET && process.env.S3_ENDPOINT);
 }
 
@@ -19,7 +19,7 @@ export async function saveUpload(
   const ext = path.extname(file.name) || ".jpg";
   const name = `${Date.now()}-${randomUUID()}${ext}`;
 
-  if (useRemoteStorage()) {
+  if (isRemoteStorageEnabled()) {
     // Hook only — implement with @aws-sdk/client-s3 in deploy.
     // Fall through to local so MVP always works.
     console.warn(
