@@ -19,6 +19,17 @@
   --accent: #8b4513;
   --muted: #5c4f3a;
   --bbkv: "BBKV Sans", "Source Serif 4", sans-serif;
+  /* Figma Shadow-popup — five stacked drop-shadows (#3F475A @ 1A/17/0D/03/00) */
+  --shadow-popup:
+    0 3px 7px rgba(63, 71, 90, 0.1),
+    0 14px 14px rgba(63, 71, 90, 0.09),
+    0 30px 18px rgba(63, 71, 90, 0.05),
+    0 54px 22px rgba(63, 71, 90, 0.01),
+    0 85px 24px rgba(63, 71, 90, 0);
+}
+
+.shadow-popup {
+  box-shadow: var(--shadow-popup);
 }
 
 html,

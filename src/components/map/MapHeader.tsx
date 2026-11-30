@@ -3,9 +3,6 @@
 import Link from "next/link";
 import { signOut } from "next-auth/react";
 
-const SHADOW_POPUP =
-  "0px 3px 7px 0px rgba(63,71,90,0.1), 0px 14px 14px 0px rgba(63,71,90,0.09), 0px 30px 18px 0px rgba(63,71,90,0.05), 0px 54px 22px 0px rgba(63,71,90,0.01), 0px 85px 24px 0px rgba(63,71,90,0)";
-
 export function MapHeader({
   isTeam,
   status,
@@ -15,10 +12,7 @@ export function MapHeader({
 }) {
   return (
     <div className="pointer-events-none absolute left-4 top-4 z-10 flex items-start gap-3">
-      <div
-        className="pointer-events-auto flex w-[379px] shrink-0 items-start justify-between rounded-xl bg-[#fdf8f0] px-[18px] pb-3 pt-4"
-        style={{ boxShadow: SHADOW_POPUP }}
-      >
+      <div className="shadow-popup pointer-events-auto flex w-[379px] shrink-0 items-start justify-between rounded-xl bg-[#fdf8f0] px-[18px] pb-3 pt-4">
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img
           src="/brand/privet-iz-belgoroda.svg"
