@@ -96,7 +96,9 @@ export function BuildingPanel({
     setLoading(true);
     setError(null);
     try {
-      const res = await fetch(`/api/buildings/${buildingId}`);
+      const res = await fetch(`/api/buildings/${buildingId}`, {
+        cache: "no-store",
+      });
       if (!res.ok) throw new Error("Не удалось загрузить");
       const json = (await res.json()) as BuildingDetail;
       setData(json);
@@ -245,9 +247,17 @@ export function BuildingPanel({
       setUploadMeta([]);
       setUploadFiles({});
       setUploadError(null);
-      await load();
-      onChanged();
+      setCaption("");
+      setYear("");
+      setSelectedTags([]);
+      setVisibility("team_only");
+      // Return to view and reload building/photos so the popup shows fresh state
       setMode("view");
+      const refreshed = await load();
+      if (!refreshed) {
+        throw new Error("Не удалось обновить карточку");
+      }
+      onChanged();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Ошибка");
     } finally {
@@ -275,17 +285,15 @@ export function BuildingPanel({
 
   const showPhotoCard = Boolean(cover) && mode === "view";
 
+  // Non-blocking popup: fixed top-right (Figma Guest Map 33:4377 / попап 27:1513).
+  // No overlay — map and chrome stay interactive behind the card.
   return (
-    <div className="pointer-events-none absolute inset-0 z-20 flex items-stretch justify-end p-3 sm:p-4">
-      <div
-        className="pointer-events-auto absolute inset-0 bg-black/20"
-        aria-hidden
-        onClick={onClose}
-      />
+    <div className="pointer-events-none absolute inset-0 z-20 p-4">
       <Modal
         open
+        modal={false}
         onClose={onClose}
-        className="pointer-events-auto relative z-[1] my-auto max-h-[calc(100dvh-1.5rem)] w-full max-w-[500px] overflow-y-auto sm:max-h-[calc(100dvh-2rem)]"
+        className="pointer-events-auto absolute right-4 top-4 max-h-[calc(100dvh-2rem)] w-[min(500px,calc(100vw-2rem))] overflow-y-auto"
       >
         {loading && (
           <div className="flex w-full items-center gap-2 px-6 py-8 text-sm text-[#515151]">

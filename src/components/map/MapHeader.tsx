@@ -4,6 +4,12 @@ import { useRouter } from "next/navigation";
 import { signOut } from "next-auth/react";
 import { Button } from "@/components/ui";
 
+/**
+ * Temporary hide for map chrome (Стиль / Заявки / Команда / Выйти).
+ * Set to `true` to restore without rewriting the JSX below.
+ */
+const SHOW_TEAM_ADMIN_CHROME = false;
+
 export function MapHeader({
   isTeam,
   status,
@@ -43,35 +49,37 @@ export function MapHeader({
           </span>
         ) : null}
         {isTeam ? (
-          <>
-            <Button
-              variant="secondary"
-              size="m"
-              type="button"
-              onClick={() => router.push("/style")}
-            >
-              Стиль
-            </Button>
-            <Button
-              variant="secondary"
-              size="m"
-              type="button"
-              onClick={() => router.push("/corrections")}
-            >
-              Заявки
-            </Button>
-            <span className="font-bbkv rounded-lg bg-ink px-2.5 py-1 text-[11px] text-cream">
-              команда
-            </span>
-            <Button
-              variant="secondary"
-              size="m"
-              type="button"
-              onClick={() => void signOut({ callbackUrl: "/" })}
-            >
-              Выйти
-            </Button>
-          </>
+          SHOW_TEAM_ADMIN_CHROME ? (
+            <>
+              <Button
+                variant="secondary"
+                size="m"
+                type="button"
+                onClick={() => router.push("/style")}
+              >
+                Стиль
+              </Button>
+              <Button
+                variant="secondary"
+                size="m"
+                type="button"
+                onClick={() => router.push("/corrections")}
+              >
+                Заявки
+              </Button>
+              <span className="font-bbkv rounded-lg bg-ink px-2.5 py-1 text-[11px] text-cream">
+                команда
+              </span>
+              <Button
+                variant="secondary"
+                size="m"
+                type="button"
+                onClick={() => void signOut({ callbackUrl: "/" })}
+              >
+                Выйти
+              </Button>
+            </>
+          ) : null
         ) : (
           <Button
             variant="primary"

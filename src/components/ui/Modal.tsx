@@ -11,6 +11,11 @@ export type ModalProps = {
   onClose?: () => void;
   className?: string;
   children: ReactNode;
+  /**
+   * When false, renders as a non-blocking popup (Figma «попап»):
+   * no modal semantics — map/chrome stay interactive behind it.
+   */
+  modal?: boolean;
 };
 
 /** Shell: white card + Shadow-popup + 12px radius (Figma попап). */
@@ -19,12 +24,13 @@ export function Modal({
   onClose,
   className,
   children,
+  modal = true,
 }: ModalProps) {
   if (!open) return null;
   return (
     <div
       role="dialog"
-      aria-modal="true"
+      aria-modal={modal ? "true" : "false"}
       className={cn(
         "shadow-popup relative flex w-full max-w-[500px] flex-col items-start overflow-hidden rounded-[12px] bg-white",
         className,
