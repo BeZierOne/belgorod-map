@@ -16,7 +16,7 @@ export type GalleryPhoto = {
 
 /**
  * Cover gallery: single image, minimal side arrows on hover,
- * dots under the frame for count/position. One photo → plain cover.
+ * dots as absolute bottom-center overlay on the photo. One photo → plain cover.
  */
 export function PhotoGallery({
   photos,
@@ -60,92 +60,91 @@ export function PhotoGallery({
   const multi = count > 1;
 
   return (
-    <div className={cn("flex w-full flex-col items-stretch", className)}>
-      <div
-        className={cn(
-          "group/gallery relative h-[259px] w-full shrink-0 overflow-hidden rounded-t-[12px]",
-          multi && "bg-[#100f0e]",
-        )}
-      >
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img
-          key={photo.id}
-          src={photo.url}
-          alt={photo.caption || alt}
-          className={cn(
-            "size-full object-cover",
-            multi && "gallery-slide",
-          )}
-        />
+    <div
+      className={cn(
+        "group/gallery relative h-[259px] w-full shrink-0 overflow-hidden rounded-t-[12px]",
+        multi && "bg-[#100f0e]",
+        className,
+      )}
+    >
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img
+        key={photo.id}
+        src={photo.url}
+        alt={photo.caption || alt}
+        className={cn("size-full object-cover", multi && "gallery-slide")}
+      />
 
-        {children}
+      {children}
 
-        {/* Arrows only when photos.length > 1 */}
-        {multi ? (
-          <>
-            <button
-              type="button"
-              aria-label="Предыдущее фото"
-              onClick={(e) => {
-                e.stopPropagation();
-                setIndex(current - 1);
-              }}
-              className={cn(
-                "absolute left-2 top-1/2 z-[1] flex size-8 -translate-y-1/2 items-center justify-center",
-                "rounded-full bg-black/35 text-white backdrop-blur-[2px]",
-                "opacity-0 transition-opacity duration-200",
-                "hover:bg-black/50 focus-visible:opacity-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-white",
-                "group-hover/gallery:opacity-100",
-              )}
-            >
-              <Chevron dir="left" />
-            </button>
-            <button
-              type="button"
-              aria-label="Следующее фото"
-              onClick={(e) => {
-                e.stopPropagation();
-                setIndex(current + 1);
-              }}
-              className={cn(
-                "absolute right-2 top-1/2 z-[1] flex size-8 -translate-y-1/2 items-center justify-center",
-                "rounded-full bg-black/35 text-white backdrop-blur-[2px]",
-                "opacity-0 transition-opacity duration-200",
-                "hover:bg-black/50 focus-visible:opacity-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-white",
-                "group-hover/gallery:opacity-100",
-              )}
-            >
-              <Chevron dir="right" />
-            </button>
-          </>
-        ) : null}
-      </div>
-
-      {/* Dots under image only when photos.length > 1 */}
+      {/* Arrows only when photos.length > 1 */}
       {multi ? (
-        <div
-          className="flex w-full items-center justify-center gap-1.5 py-2"
-          role="tablist"
-          aria-label="Фотографии"
-        >
-          {photos.map((p, i) => {
-            const active = i === current;
-            return (
-              <button
-                key={p.id}
-                type="button"
-                role="tab"
-                aria-selected={active}
-                aria-label={`Фото ${i + 1} из ${count}`}
-                onClick={() => setIndex(i)}
-                className={cn(
-                  "h-1.5 rounded-full transition-[width,background-color] duration-200",
-                  active ? "w-4 bg-[#100f0e]" : "w-1.5 bg-[#100f0e]/30 hover:bg-[#100f0e]/50",
-                )}
-              />
-            );
-          })}
-        </div>
+        <>
+          <button
+            type="button"
+            aria-label="Предыдущее фото"
+            onClick={(e) => {
+              e.stopPropagation();
+              setIndex(current - 1);
+            }}
+            className={cn(
+              "absolute left-2 top-1/2 z-[1] flex size-8 -translate-y-1/2 items-center justify-center",
+              "rounded-full bg-black/35 text-white backdrop-blur-[2px]",
+              "opacity-0 transition-opacity duration-200",
+              "hover:bg-black/50 focus-visible:opacity-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-white",
+              "group-hover/gallery:opacity-100",
+            )}
+          >
+            <Chevron dir="left" />
+          </button>
+          <button
+            type="button"
+            aria-label="Следующее фото"
+            onClick={(e) => {
+              e.stopPropagation();
+              setIndex(current + 1);
+            }}
+            className={cn(
+              "absolute right-2 top-1/2 z-[1] flex size-8 -translate-y-1/2 items-center justify-center",
+              "rounded-full bg-black/35 text-white backdrop-blur-[2px]",
+              "opacity-0 transition-opacity duration-200",
+              "hover:bg-black/50 focus-visible:opacity-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-white",
+              "group-hover/gallery:opacity-100",
+            )}
+          >
+            <Chevron dir="right" />
+          </button>
+
+          {/* Dots: absolute bottom-center overlay on the photo */}
+          <div
+            className="absolute inset-x-0 bottom-3 z-[1] flex items-center justify-center gap-1.5"
+            role="tablist"
+            aria-label="Фотографии"
+          >
+            {photos.map((p, i) => {
+              const active = i === current;
+              return (
+                <button
+                  key={p.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  aria-label={`Фото ${i + 1} из ${count}`}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setIndex(i);
+                  }}
+                  className={cn(
+                    "h-1.5 rounded-full shadow-[0_1px_2px_rgba(0,0,0,0.45)] transition-[width,background-color] duration-200",
+                    active
+                      ? "w-4 bg-white"
+                      : "w-1.5 bg-white/45 hover:bg-white/70",
+                  )}
+                />
+              );
+            })}
+          </div>
+        </>
       ) : null}
 
       <style jsx>{`
