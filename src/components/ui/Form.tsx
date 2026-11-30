@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { Button } from "./Button";
 import { Chip } from "./Chip";
 import { FormField } from "./FormField";
 import { Input } from "./Input";
@@ -70,6 +71,7 @@ export function PhotoForm({
 
   return (
     <form
+      id="ui-kit-photo-form"
       className={cn(
         "font-bbkv flex w-full max-w-[512px] flex-col items-start gap-6 px-6 pt-3",
         className,
@@ -158,6 +160,10 @@ export function PhotoForm({
       </FormField>
 
       <div className="h-px w-full bg-[#ccc]" />
+
+      <Button type="submit" variant="primary" size="m">
+        Сохранить
+      </Button>
     </form>
   );
 }
