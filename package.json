@@ -26,20 +26,20 @@
     "uuid": "^14.0.3",
     "zod": "^4.6.7",
     "prisma": "^5.22.0",
-    "tsx": "^4.23.15"
-  },
-  "devDependencies": {
-    "@eslint/eslintrc": "^3",
-    "@types/bcryptjs": "^2.4.6",
-    "@types/geojson": "^7946.0.16",
+    "tsx": "^4.23.15",
+    "typescript": "^5",
+    "tailwindcss": "^3.4.1",
+    "postcss": "^8",
     "@types/node": "^20",
     "@types/react": "^19",
     "@types/react-dom": "^19",
-    "@types/uuid": "^10.0.0",
+    "@types/geojson": "^7946.0.16",
+    "@types/bcryptjs": "^2.4.6",
+    "@types/uuid": "^10.0.0"
+  },
+  "devDependencies": {
+    "@eslint/eslintrc": "^3",
     "eslint": "^9",
-    "eslint-config-next": "15.1.0",
-    "postcss": "^8",
-    "tailwindcss": "^3.4.1",
-    "typescript": "^5"
+    "eslint-config-next": "15.1.0"
   }
 }
