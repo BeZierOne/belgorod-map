@@ -524,12 +524,7 @@ export function BuildingPanel({
                         />
                       )}
                     </PhotoGallery>
-                    <div
-                      className={cn(
-                        "flex w-full flex-col items-start px-6",
-                        photos.length > 1 ? "pt-2" : "pt-4",
-                      )}
-                    >
+                    <div className="flex w-full flex-col items-start px-6 pt-4">
                       <p className="font-bbkv text-[16px] font-light leading-normal text-[#73767d]">
                         {meta}
                       </p>
