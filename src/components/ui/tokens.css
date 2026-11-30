@@ -1,0 +1,87 @@
+/* Belgorod UI kit tokens — Figma UI-KIT board 43:4657 */
+
+@font-face {
+  font-family: "BBKV Sans VF";
+  src:
+    url("/fonts/BBKV-Sans-VF.woff2") format("woff2"),
+    url("/fonts/BBKV-Sans-VF.ttf") format("truetype");
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+
+:root {
+  --bg-ink: #100f0e;
+  --bg-cream: #fdf8f0;
+  --bg-secondary: #c9c9c9;
+  --bg-secondary-hover: #b4b4b4;
+  --bg-secondary-pressed: #a2a2a2;
+  --bg-chip: #dbdbdb;
+  --bg-chip-hover: #cecece;
+  --bg-close: #d2d2d2;
+  --bg-close-hover: #c7c7c7;
+  --text-ink: #100f0e;
+  --text-cream: #fdf8f0;
+  --text-secondary: #515151;
+  --text-muted: #73767d;
+  --text-hint: #777777;
+  --text-error: #f7010d;
+  --border-input: #979797;
+  --border-divider: rgba(42, 38, 33, 0.1);
+  --border-upload: rgba(0, 0, 0, 0.4);
+  --focus-ring: rgba(27, 113, 242, 0.5);
+  --focus-chip: rgba(84, 92, 100, 0.4);
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --font-bbkv: "BBKV Sans VF", "Source Serif 4", Georgia, serif;
+
+  /* Shadow-popup (Figma effect style) */
+  --shadow-popup:
+    0 3px 7px rgba(63, 71, 90, 0.1),
+    0 14px 14px rgba(63, 71, 90, 0.09),
+    0 30px 18px rgba(63, 71, 90, 0.05),
+    0 54px 22px rgba(63, 71, 90, 0.01),
+    0 85px 24px rgba(63, 71, 90, 0);
+}
+
+.font-bbkv {
+  font-family: var(--font-bbkv);
+}
+
+.shadow-popup {
+  box-shadow: var(--shadow-popup);
+}
+
+/* Loader: 8 radial spokes, Figma motion 33:1918 — 2s loop, staggered opacity */
+@keyframes belgorod-loader-spoke {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  12.5% {
+    opacity: 0.69594;
+  }
+  25% {
+    opacity: 0.55375;
+  }
+  37.5% {
+    opacity: 0.43344;
+  }
+  50% {
+    opacity: 0.335;
+  }
+  62.5% {
+    opacity: 0.25844;
+  }
+  75% {
+    opacity: 0.20375;
+  }
+  87.5% {
+    opacity: 0.17094;
+  }
+}
+
+.ui-loader-spoke {
+  animation: belgorod-loader-spoke 1s linear infinite;
+  transform-origin: center;
+}
