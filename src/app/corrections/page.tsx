@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useSession } from "next-auth/react";
 import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
+import { Button, Chip, Loader } from "@/components/ui";
 
 type Item = {
   id: string;
@@ -15,6 +16,13 @@ type Item = {
   createdAt: string;
   building: { id: string; name: string | null; address: string | null } | null;
 };
+
+const FILTERS = [
+  { id: "pending", label: "Ожидают" },
+  { id: "approved", label: "Приняты" },
+  { id: "rejected", label: "Отклонены" },
+  { id: "all", label: "Все" },
+] as const;
 
 export default function CorrectionsPage() {
   const { data: session, status } = useSession();
@@ -51,95 +59,101 @@ export default function CorrectionsPage() {
   }
 
   if (status === "loading") {
-    return <p className="p-8 text-[#f3e9d7]">Загрузка…</p>;
+    return (
+      <div className="flex items-center gap-2 p-8 text-cream">
+        <Loader size={16} className="text-cream" />
+        <span className="font-bbkv">Загрузка…</span>
+      </div>
+    );
   }
   if (!isTeam) {
     return (
-      <main className="p-8 text-[#f3e9d7]">
+      <main className="p-8 text-cream">
         Нужен вход команды. <Link href="/login">Войти</Link>
       </main>
     );
   }
 
   return (
-    <main className="min-h-[100dvh] bg-[#1a1610] text-[#f3e9d7]">
+    <main className="min-h-[100dvh] bg-[#1a1610] text-cream">
       <div className="mx-auto max-w-3xl space-y-4 px-4 py-6">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h1 className="font-serif text-2xl">Заявки на правки</h1>
-          <Link href="/" className="text-sm text-[#d4b896]">
+          <h1 className="font-bbkv text-2xl font-bold">Заявки на правки</h1>
+          <Link href="/" className="font-bbkv text-sm text-[#d4b896]">
             ← На карту
           </Link>
         </div>
-        <div className="flex gap-2 text-sm">
-          {(["pending", "approved", "rejected", "all"] as const).map((s) => (
-            <button
-              key={s}
-              type="button"
-              onClick={() => setFilter(s)}
-              className={`rounded px-3 py-1 ${
-                filter === s ? "bg-[#8b4513]" : "bg-[#2c2416]"
-              }`}
+        <div className="flex flex-wrap gap-2">
+          {FILTERS.map((s) => (
+            <Chip
+              key={s.id}
+              chipStyle="secondary"
+              active={filter === s.id}
+              onClick={() => setFilter(s.id)}
             >
-              {s === "pending"
-                ? "Ожидают"
-                : s === "approved"
-                  ? "Приняты"
-                  : s === "rejected"
-                    ? "Отклонены"
-                    : "Все"}
-            </button>
+              {s.label}
+            </Chip>
           ))}
         </div>
-        {error && <p className="text-red-300">{error}</p>}
+        {error && <p className="font-bbkv text-[#f7010d]">{error}</p>}
         <ul className="space-y-3">
           {items.length === 0 && (
-            <li className="text-sm text-[#b8a48a]">Пусто</li>
+            <li className="font-bbkv text-sm text-[#b8a48a]">Пусто</li>
           )}
           {items.map((item) => (
             <li
               key={item.id}
-              className="rounded-lg border border-[#f3e9d7]/15 bg-[#2c2416] p-4"
+              className="shadow-popup rounded-[12px] border border-[#f3e9d7]/15 bg-[#2c2416] p-4"
             >
-              <div className="mb-1 flex flex-wrap items-center gap-2 text-xs text-[#b8a48a]">
-                <span className="rounded bg-[#1a1610] px-1.5 py-0.5">
+              <div className="mb-2 flex flex-wrap items-center gap-2 text-xs text-[#b8a48a]">
+                <Chip chipStyle="secondary" active={false} type="button">
                   {item.type}
+                </Chip>
+                <span className="font-bbkv">{item.status}</span>
+                <span className="font-bbkv">
+                  {new Date(item.createdAt).toLocaleString("ru-RU")}
                 </span>
-                <span>{item.status}</span>
-                <span>{new Date(item.createdAt).toLocaleString("ru-RU")}</span>
               </div>
-              <p className="whitespace-pre-wrap text-sm">{item.text}</p>
+              <p className="font-bbkv whitespace-pre-wrap text-sm">{item.text}</p>
               {item.building && (
-                <p className="mt-1 text-xs text-[#d4b896]">
-                  Здание: {item.building.name || item.building.address || item.building.id}
+                <p className="font-bbkv mt-1 text-xs text-[#d4b896]">
+                  Здание:{" "}
+                  {item.building.name ||
+                    item.building.address ||
+                    item.building.id}
                 </p>
               )}
               {item.contact && (
-                <p className="text-xs text-[#b8a48a]">Контакт: {item.contact}</p>
+                <p className="font-bbkv text-xs text-[#b8a48a]">
+                  Контакт: {item.contact}
+                </p>
               )}
               {item.attachmentUrl && (
                 // eslint-disable-next-line @next/next/no-img-element
                 <img
                   src={item.attachmentUrl}
                   alt="Вложение"
-                  className="mt-2 max-h-40 rounded"
+                  className="mt-2 max-h-40 rounded-[8px]"
                 />
               )}
               {item.status === "pending" && (
                 <div className="mt-3 flex gap-2">
-                  <button
+                  <Button
                     type="button"
+                    variant="primary"
+                    size="m"
                     onClick={() => void setStatus(item.id, "approved")}
-                    className="rounded bg-green-800 px-3 py-1 text-sm"
                   >
                     Принять
-                  </button>
-                  <button
+                  </Button>
+                  <Button
                     type="button"
+                    variant="secondary"
+                    size="m"
                     onClick={() => void setStatus(item.id, "rejected")}
-                    className="rounded bg-red-900 px-3 py-1 text-sm"
                   >
                     Отклонить
-                  </button>
+                  </Button>
                 </div>
               )}
             </li>

@@ -1,7 +1,8 @@
 "use client";
 
-import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { signOut } from "next-auth/react";
+import { Button } from "@/components/ui";
 
 export function MapHeader({
   isTeam,
@@ -10,9 +11,11 @@ export function MapHeader({
   isTeam: boolean;
   status?: string;
 }) {
+  const router = useRouter();
+
   return (
     <div className="pointer-events-none absolute left-4 top-4 z-10 flex items-start gap-3">
-      <div className="shadow-popup pointer-events-auto flex w-[379px] shrink-0 items-start justify-between rounded-xl bg-[#fdf8f0] px-[18px] pb-3 pt-4">
+      <div className="shadow-popup pointer-events-auto flex w-[379px] shrink-0 items-start justify-between rounded-xl bg-cream px-[18px] pb-3 pt-4">
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img
           src="/brand/privet-iz-belgoroda.svg"
@@ -22,58 +25,62 @@ export function MapHeader({
           className="h-[76px] w-[139px] shrink-0"
         />
         <div className="flex flex-col items-start gap-[13px]">
-          <p className="font-bbkv whitespace-nowrap text-base leading-[13px] text-[#100f0e]">
+          <p className="font-bbkv whitespace-nowrap text-base leading-[13px] text-ink">
             Интерактивная карта
             <br />
             c архивными фото
           </p>
-          <button
-            type="button"
-            className="rounded-lg bg-[#c9c9c9] px-3 pb-[7px] pt-[5px] font-bbkv text-base leading-normal text-[#515151]"
-          >
+          <Button variant="secondary" size="m" type="button">
             Почитать о проекте
-          </button>
+          </Button>
         </div>
       </div>
 
       <div className="pointer-events-auto flex flex-wrap items-center gap-2 pt-1 text-sm">
         {status ? (
-          <span className="rounded-lg bg-white/80 px-2 py-1 text-xs text-[#515151] shadow-sm backdrop-blur">
+          <span className="font-bbkv rounded-lg bg-white/80 px-2 py-1 text-xs text-[#515151] shadow-sm backdrop-blur">
             {status}
           </span>
         ) : null}
         {isTeam ? (
           <>
-            <Link
-              href="/style"
-              className="rounded-lg bg-white/90 px-2.5 py-1 text-[#100f0e] shadow-sm backdrop-blur hover:bg-white"
+            <Button
+              variant="secondary"
+              size="m"
+              type="button"
+              onClick={() => router.push("/style")}
             >
               Стиль
-            </Link>
-            <Link
-              href="/corrections"
-              className="rounded-lg bg-white/90 px-2.5 py-1 text-[#100f0e] shadow-sm backdrop-blur hover:bg-white"
+            </Button>
+            <Button
+              variant="secondary"
+              size="m"
+              type="button"
+              onClick={() => router.push("/corrections")}
             >
               Заявки
-            </Link>
-            <span className="rounded-lg bg-[#100f0e] px-2.5 py-1 text-[11px] text-[#fdf8f0]">
+            </Button>
+            <span className="font-bbkv rounded-lg bg-ink px-2.5 py-1 text-[11px] text-cream">
               команда
             </span>
-            <button
+            <Button
+              variant="secondary"
+              size="m"
               type="button"
               onClick={() => void signOut({ callbackUrl: "/" })}
-              className="rounded-lg bg-white/90 px-2.5 py-1 text-xs text-[#515151] shadow-sm backdrop-blur hover:bg-white"
             >
               Выйти
-            </button>
+            </Button>
           </>
         ) : (
-          <Link
-            href="/login"
-            className="rounded-lg bg-[#100f0e] px-2.5 py-1 text-[#fdf8f0] shadow-sm"
+          <Button
+            variant="primary"
+            size="m"
+            type="button"
+            onClick={() => router.push("/login")}
           >
             Вход команды
-          </Link>
+          </Button>
         )}
       </div>
     </div>

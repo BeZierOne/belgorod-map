@@ -38,11 +38,11 @@ export function MapView() {
       selectedTags.length > 0
         ? `?tags=${encodeURIComponent(selectedTags.join(","))}`
         : "";
-    let fc: { features?: unknown[] };
+    let fc: GeoJSON.FeatureCollection;
     try {
       const res = await fetch(`/api/buildings${q}`);
       if (!res.ok) throw new Error(`buildings ${res.status}`);
-      fc = await res.json();
+      fc = (await res.json()) as GeoJSON.FeatureCollection;
     } catch {
       setStatus("Карта без данных зданий");
       return;
@@ -120,11 +120,13 @@ export function MapView() {
         name?: string;
       };
       if (!props.photoCount || props.photoCount < 1) continue;
+      // DOM twin of kit `Marker` (React can't mount into MapLibre marker el)
       const el = document.createElement("button");
       el.type = "button";
       el.className = "belgorod-marker";
       el.title = props.name || "Здание с фото";
-      el.innerHTML = `<span>${props.photoCount}</span>`;
+      el.setAttribute("aria-label", `${props.photoCount} фото`);
+      el.textContent = String(props.photoCount);
       el.addEventListener("click", (ev) => {
         ev.stopPropagation();
         setSelectedId(props.id);
@@ -222,33 +224,29 @@ export function MapView() {
       )}
 
       <style jsx global>{`
+        /* Matches src/components/ui/Marker.tsx (Figma 24:981) */
         .belgorod-marker {
-          width: 28px;
-          height: 28px;
+          width: 36px;
+          height: 36px;
           border-radius: 9999px;
-          border: 2px solid #f3e9d7;
-          background: #8b4513;
-          color: #f3e9d7;
-          font-size: 11px;
-          font-weight: 600;
-          display: flex;
+          border: none;
+          background: #100f0e;
+          color: #fff;
+          font-family: var(--font-bbkv, "BBKV Sans", sans-serif);
+          font-size: 14px;
+          font-weight: 500;
+          display: inline-flex;
           align-items: center;
           justify-content: center;
-          box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
+          box-shadow: var(--shadow-popup);
           cursor: pointer;
+          padding: 0;
         }
         .belgorod-marker:hover {
           transform: scale(1.08);
-          background: #2c2416;
         }
         .maplibregl-ctrl-attrib {
           font-size: 10px;
-        }
-        .scrollbar-none {
-          scrollbar-width: none;
-        }
-        .scrollbar-none::-webkit-scrollbar {
-          display: none;
         }
       `}</style>
     </div>

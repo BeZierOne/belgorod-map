@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { Chip } from "@/components/ui";
 
 type Tag = { id: string; slug: string; nameRu: string };
 
@@ -57,7 +58,6 @@ export function TagFilter({
     if (e.pointerType === "mouse" && e.button !== 0) return;
     const el = scrollerRef.current;
     if (!el) return;
-    // Fresh gesture — don't inherit a stale suppress from a prior drag
     dragRef.current = {
       active: true,
       moved: false,
@@ -90,7 +90,6 @@ export function TagFilter({
     }
     const drag = dragRef.current;
     if (drag.moved) {
-      // Swallow only the click that belongs to this drag gesture
       drag.suppressClick = true;
     }
     drag.active = false;
@@ -98,7 +97,6 @@ export function TagFilter({
     setDragging(false);
   };
 
-  /** Block the synthetic click that follows a drag so chips don't toggle. */
   const onClickCapture = (e: React.MouseEvent<HTMLDivElement>) => {
     if (dragRef.current.suppressClick) {
       e.preventDefault();
@@ -132,32 +130,19 @@ export function TagFilter({
           onPointerCancel={endDrag}
           onClickCapture={onClickCapture}
         >
-          <button
-            type="button"
-            onClick={clearAll}
-            className={`shrink-0 rounded-lg px-3 pb-[7px] pt-[5px] font-bbkv text-sm font-medium leading-normal ${
-              noneSelected
-                ? "bg-[#100f0e] text-white"
-                : "bg-transparent text-[#100f0e]"
-            }`}
-          >
+          <Chip active={noneSelected} onClick={clearAll}>
             Все теги
-          </button>
+          </Chip>
           {tags.map((t) => {
             const active = selected.includes(t.slug);
             return (
-              <button
+              <Chip
                 key={t.id}
-                type="button"
+                active={active}
                 onClick={() => toggleTag(t.slug)}
-                className={`shrink-0 rounded-lg px-3 pb-[7px] pt-[5px] font-bbkv text-sm font-medium leading-normal ${
-                  active
-                    ? "bg-[#100f0e] text-white"
-                    : "bg-transparent text-[#100f0e]"
-                }`}
               >
                 {t.nameRu.charAt(0).toUpperCase() + t.nameRu.slice(1)}
-              </button>
+              </Chip>
             );
           })}
         </div>

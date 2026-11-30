@@ -14,14 +14,11 @@ export default {
         ink: "#100f0e",
         cream: "#fdf8f0",
       },
-      fontFamily: {
-        bbkv: ['"BBKV Sans VF"', "var(--font-serif)", "Georgia", "serif"],
-      },
       boxShadow: {
         popup: "var(--shadow-popup)",
       },
       fontFamily: {
-        bbkv: ['"BBKV Sans"', "sans-serif"],
+        bbkv: ['"BBKV Sans"', '"BBKV Sans VF"', "sans-serif"],
       },
     },
   },
