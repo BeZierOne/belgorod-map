@@ -20,6 +20,9 @@ export default {
       boxShadow: {
         popup: "var(--shadow-popup)",
       },
+      fontFamily: {
+        bbkv: ['"BBKV Sans"', "sans-serif"],
+      },
     },
   },
   plugins: [],
