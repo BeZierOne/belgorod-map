@@ -32,10 +32,17 @@ async function main() {
     return;
   }
 
-  runScript("seed-tags.ts");
-  runScript("seed-style.ts");
+  // Soft-fail seed steps so a flaky DB blip cannot take down hosted `npm run build`.
+  runScript("seed-tags.ts", { allowFail: true });
+  runScript("seed-style.ts", { allowFail: true });
 
-  const buildingCount = await prisma.building.count();
+  let buildingCount = 0;
+  try {
+    buildingCount = await prisma.building.count();
+  } catch (e) {
+    console.warn("ensure-seed: building count failed", e);
+    return;
+  }
   if (buildingCount > 0) {
     console.log(`ensure-seed: ${buildingCount} buildings already present, skip`);
     return;
