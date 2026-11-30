@@ -10,6 +10,9 @@ import { MapHeader } from "./MapHeader";
 import { BuildingPanel } from "./BuildingPanel";
 import { useSession } from "next-auth/react";
 
+/** Temporary hide for «режим команды» hint under tags. Set true to restore. */
+const SHOW_TEAM_MODE_HINT = false;
+
 type Tag = { id: string; slug: string; nameRu: string };
 
 type MarkerEntry = {
@@ -264,7 +267,8 @@ export function MapView() {
           selected={selectedTags}
           onChange={setSelectedTags}
         />
-        {isTeam && (
+        {/* Temporary hide — restore by setting SHOW_TEAM_MODE_HINT = true */}
+        {SHOW_TEAM_MODE_HINT && isTeam && (
           <p className="pointer-events-none mt-2 text-xs text-[#100f0e]/80 drop-shadow-[0_1px_2px_rgba(255,255,255,0.8)]">
             Режим команды: клик по контуру здания → загрузка фото и тегов
           </p>
