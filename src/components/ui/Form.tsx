@@ -38,7 +38,11 @@ const DEFAULT_TAGS = [
   "Фасад",
 ];
 
-/** Composed Figma Форма (33:3085). */
+/**
+ * Composed Figma Форма (33:3085) — several Form (FormField) rows.
+ * Label baselines come from FormField’s padding-top 13; slot content
+ * matches Figma (chips Frame 23 pt-6, visibility row items-center).
+ */
 export function PhotoForm({
   className,
   tagOptions = DEFAULT_TAGS,
@@ -133,8 +137,8 @@ export function PhotoForm({
       </FormField>
 
       <FormField label="Тэги">
-        {/* Figma chip wrap pt-[6px] so first chip line shares label baseline */}
-        <div className="flex flex-wrap content-center items-center gap-1 pt-[6px]">
+        {/* Figma Frame 23: wrap, gap 4, padding-top 6 */}
+        <div className="flex flex-wrap content-start items-center gap-1 pt-[6px]">
           {tagOptions.map((name) => (
             <Chip
               key={name}
@@ -148,6 +152,7 @@ export function PhotoForm({
         </div>
       </FormField>
 
+      {/* Figma visibility Form instance: counterAxisAlignItems CENTER */}
       <FormField label="Видимость" align="center">
         <RadioGroup
           name="visibility"

@@ -10,8 +10,8 @@ export function TextField({ className, ...rest }: TextFieldProps) {
   return (
     <textarea
       className={cn(
-        /* Figma Text-field filled: text at y=9 → py 8 + 1px border */
-        "font-bbkv box-border min-h-[94px] w-full resize-y rounded-[8px] border border-solid border-[#979797] bg-transparent px-3 py-2 text-[16px] leading-normal text-[#100f0e] outline-none transition-colors",
+        /* Figma Text-field filled: text at y=9,h=19 → py 8 + leading 19 */
+        "font-bbkv box-border min-h-[94px] w-full resize-y rounded-[8px] border border-solid border-[#979797] bg-transparent px-3 py-2 text-[16px] leading-[19px] text-[#100f0e] outline-none transition-colors",
         "hover:border-black focus:border-black",
         "placeholder:text-[#777]",
         className,

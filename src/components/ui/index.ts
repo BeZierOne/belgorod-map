@@ -1,7 +1,11 @@
 export { Button, type ButtonProps, type ButtonSize, type ButtonVariant } from "./Button";
 export { Chip, type ChipProps, type ChipStyle } from "./Chip";
 export { CloseButton, type CloseButtonProps, type CloseButtonVariant } from "./CloseButton";
-export { FormField, type FormFieldProps } from "./FormField";
+export {
+  FormField,
+  type FormFieldAlign,
+  type FormFieldProps,
+} from "./FormField";
 export { PhotoForm, type PhotoFormProps, type PhotoFormValues } from "./Form";
 export { Input, type InputProps } from "./Input";
 export { Loader, type LoaderProps } from "./Loader";

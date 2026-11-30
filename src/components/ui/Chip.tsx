@@ -29,8 +29,8 @@ export function Chip({
       type={type}
       aria-pressed={active}
       className={cn(
-        "font-bbkv inline-flex shrink-0 flex-col items-start rounded-[8px] px-3 pb-[7px] pt-[5px] text-[14px] font-medium leading-none outline-none transition-colors",
-        "[text-box-trim:trim-both] [text-box-edge:cap_alphabetic]",
+        /* Figma chip text at y=5,h=17 inside 29px chip */
+        "font-bbkv inline-flex shrink-0 flex-col items-start rounded-[8px] px-3 pb-[7px] pt-[5px] text-[14px] font-medium leading-[17px] outline-none transition-colors",
         active && "bg-[#100f0e] text-white",
         !active &&
           secondary &&

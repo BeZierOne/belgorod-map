@@ -1,26 +1,30 @@
 import type { ReactNode } from "react";
 import { cn } from "./cn";
 
+export type FormFieldAlign = "start" | "center";
+
 export type FormFieldProps = {
   label: string;
   children: ReactNode;
   className?: string;
-  /** Align label with single-line controls */
   labelClassName?: string;
   /**
-   * Row cross-axis alignment.
-   * Figma Форма: most rows `start`; Видимость uses `center`.
+   * Cross-axis alignment of the row — Figma Form default is `start`.
+   * Visibility row in Форма overrides to `center` (counterAxisAlignItems).
    */
-  align?: "start" | "center";
+  align?: FormFieldAlign;
 };
 
 /**
- * Label + control row — Figma Form (33:2890) / Форма (33:3085).
+ * Figma Form component (33:2890 / board 49:5063).
  *
- * Label text is inset 13px from the top of the row so its baseline matches
- * the first line of text inside the control (Text-field content at y≈9,
- * year input pt 8, upload py 8, chips wrap pt 6). Figma uses
- * text-box-trim/cap-alphabetic on the label (height 11 at 16px).
+ * Structure:
+ * - horizontal auto-layout, gap 58, hug height
+ * - label frame 72×38 with padding-top 13 + CAP_HEIGHT leading trim
+ * - right slot for any input (Text-field, Input, Upload, chips, radiogroup, …)
+ *
+ * Big forms (e.g. PhotoForm / Форма 33:3085) are several of these composed.
+ * Baseline alignment comes from the label padding + trim — not per-row hacks.
  */
 export function FormField({
   label,
@@ -36,21 +40,37 @@ export function FormField({
         align === "center" ? "items-center" : "items-start",
         className,
       )}
+      data-name="Form"
     >
+      {/* Frame 22 — fixed 72×38, padding-top 13 */}
       <div
         className={cn(
-          /* Figma label frame is always 72×38 with text at y=13 (h=11 trimmed).
-             Fixed height matters for align=center (Видимость): centering the
-             38px frame against the radio row lifts the pt-13 text onto the
-             radio label baseline. */
-          "font-bbkv box-border flex h-[38px] w-[72px] shrink-0 items-start pt-[13px] text-[16px] leading-none text-[#100f0e]",
-          "[text-box-trim:trim-both] [text-box-edge:cap_alphabetic]",
+          "font-bbkv box-border flex h-[38px] w-[72px] shrink-0 items-start pt-[13px] text-[16px] leading-normal text-[#100f0e]",
           labelClassName,
         )}
       >
-        {label}
+        {/*
+          Figma leadingTrim CAP_HEIGHT → text-box-trim + cap/alphabetic.
+          BBKV VF often ignores trim for layout size in Chrome; height:1cap
+          keeps the same layout box Figma uses (11px at 16px) so pt-13 lands
+          caps on the control first-line.
+        */}
+        <span
+          className={cn(
+            "block h-[1cap] overflow-visible whitespace-nowrap leading-none",
+            "[text-box-trim:trim-both] [text-box-edge:cap_alphabetic]",
+          )}
+        >
+          {label}
+        </span>
       </div>
-      <div className="flex min-w-0 flex-1 flex-col items-start">{children}</div>
+      {/* input slot */}
+      <div
+        className="flex min-w-0 flex-1 flex-col items-start"
+        data-name="input"
+      >
+        {children}
+      </div>
     </div>
   );
 }
