@@ -285,15 +285,17 @@ export function BuildingPanel({
 
   const showPhotoCard = Boolean(cover) && mode === "view";
 
-  // Non-blocking popup: fixed top-right (Figma Guest Map 33:4377 / попап 27:1513).
-  // No overlay — map and chrome stay interactive behind the card.
+  // Non-blocking popup — Figma Guest Map 24:1088: 16px inset, попап top-right
+  // (x=908 in 1408 content → flush to right of 16px pad). Use flex end, not
+  // absolute on the card: Modal base has `relative`, and cn() does not merge
+  // Tailwind conflicts, so `absolute` was losing and the card sat on the left.
   return (
-    <div className="pointer-events-none absolute inset-0 z-20 p-4">
+    <div className="pointer-events-none absolute inset-0 z-20 flex items-start justify-end p-4">
       <Modal
         open
         modal={false}
         onClose={onClose}
-        className="pointer-events-auto absolute right-4 top-4 max-h-[calc(100dvh-2rem)] w-[min(500px,calc(100vw-2rem))] overflow-y-auto"
+        className="pointer-events-auto max-h-[calc(100dvh-2rem)] w-full shrink-0 overflow-y-auto"
       >
         {loading && (
           <div className="flex w-full items-center gap-2 px-6 py-8 text-sm text-[#515151]">
