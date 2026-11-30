@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import {
   Button,
   Chip,
@@ -173,6 +173,15 @@ export default function UiKitPage() {
       );
     }, 2200);
   };
+
+  useEffect(() => {
+    if (!modalOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setModalOpen(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [modalOpen]);
 
   return (
     <main className="font-bbkv min-h-screen bg-[#fdf8f0] text-[#100f0e]">
@@ -522,7 +531,6 @@ export default function UiKitPage() {
                     Детская городская поликлиника № 1
                   </>
                 }
-                onClose={() => undefined}
               />
               <ModalActions
                 primaryLabel="Добавить фото"
@@ -536,9 +544,6 @@ export default function UiKitPage() {
               className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
               role="presentation"
               onClick={() => setModalOpen(false)}
-              onKeyDown={(e) => {
-                if (e.key === "Escape") setModalOpen(false);
-              }}
             >
               <div
                 role="presentation"

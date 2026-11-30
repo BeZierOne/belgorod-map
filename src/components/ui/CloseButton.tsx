@@ -25,7 +25,8 @@ export function CloseButton({
       type={type}
       aria-label={ariaLabel}
       className={cn(
-        "relative inline-flex shrink-0 items-center justify-center overflow-hidden outline-none transition-colors",
+        /* No position here — callers pass absolute for overlays; `relative` fought that via cn(). */
+        "inline-flex shrink-0 items-center justify-center overflow-hidden outline-none transition-colors",
         small ? "size-3 rounded" : "size-8 rounded-[12px]",
         variant === "filled" &&
           "bg-[#d2d2d2] hover:bg-[#c7c7c7] focus-visible:border-2 focus-visible:border-[#bbbec1]",
