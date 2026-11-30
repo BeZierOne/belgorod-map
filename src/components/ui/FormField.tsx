@@ -39,8 +39,11 @@ export function FormField({
     >
       <div
         className={cn(
-          "font-bbkv box-border w-[72px] shrink-0 pt-[13px] text-[16px] leading-none text-[#100f0e]",
-          /* Figma text-box-trim: trim-both + cap alphabetic (label node h=11) */
+          /* Figma label frame is always 72×38 with text at y=13 (h=11 trimmed).
+             Fixed height matters for align=center (Видимость): centering the
+             38px frame against the radio row lifts the pt-13 text onto the
+             radio label baseline. */
+          "font-bbkv box-border flex h-[38px] w-[72px] shrink-0 items-start pt-[13px] text-[16px] leading-none text-[#100f0e]",
           "[text-box-trim:trim-both] [text-box-edge:cap_alphabetic]",
           labelClassName,
         )}
