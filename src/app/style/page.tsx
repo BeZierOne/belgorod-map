@@ -5,6 +5,7 @@ import { useSession } from "next-auth/react";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { DEFAULT_MAP_STYLE } from "@/lib/default-style";
+import { Button, Input, Loader, TextField } from "@/components/ui";
 
 export default function StyleEditorPage() {
   const { data: session, status } = useSession();
@@ -68,71 +69,83 @@ export default function StyleEditorPage() {
   }
 
   if (status === "loading") {
-    return <p className="p-8 text-[#f3e9d7]">Загрузка…</p>;
+    return (
+      <div className="flex items-center gap-2 p-8 text-cream">
+        <Loader size={16} className="text-cream" />
+        <span className="font-bbkv">Загрузка…</span>
+      </div>
+    );
   }
   if (!isTeam) {
     return (
-      <main className="p-8 text-[#f3e9d7]">
+      <main className="p-8 text-cream">
         Нужен вход команды. <Link href="/login">Войти</Link>
       </main>
     );
   }
 
   return (
-    <main className="min-h-[100dvh] bg-[#1a1610] text-[#f3e9d7]">
+    <main className="min-h-[100dvh] bg-[#1a1610] text-cream">
       <div className="mx-auto max-w-4xl space-y-4 px-4 py-6">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h1 className="font-serif text-2xl">Редактор стиля MapLibre</h1>
-          <Link href="/" className="text-sm text-[#d4b896]">
+          <h1 className="font-bbkv text-2xl font-bold">
+            Редактор стиля MapLibre
+          </h1>
+          <Link href="/" className="font-bbkv text-sm text-[#d4b896]">
             ← На карту
           </Link>
         </div>
-        <p className="text-sm text-[#b8a48a]">
+        <p className="font-bbkv text-sm text-[#b8a48a]">
           Пресет «исторический» — OSM-растр с приглушёнными тонами. Сохраните
           JSON как активный стиль — карта подхватит его при следующей загрузке.
         </p>
-        <label className="block text-sm">
+        <label className="font-bbkv block text-sm">
           Название
-          <input
+          <Input
             value={name}
             onChange={(e) => setName(e.target.value)}
-            className="mt-1 w-full rounded border border-[#f3e9d7]/20 bg-[#2c2416] px-3 py-2"
+            className="mt-1 border-[#f3e9d7]/20 bg-[#2c2416] text-cream placeholder:text-[#b8a48a]"
           />
         </label>
-        <textarea
+        <TextField
           value={jsonText}
           onChange={(e) => setJsonText(e.target.value)}
           spellCheck={false}
           rows={24}
-          className="w-full rounded border border-[#f3e9d7]/20 bg-[#2c2416] p-3 font-mono text-xs leading-relaxed"
+          className="min-h-[24rem] border-[#f3e9d7]/20 bg-[#2c2416] font-mono text-xs leading-relaxed text-cream"
         />
         <div className="flex flex-wrap gap-2">
-          <button
+          <Button
             type="button"
+            variant="primary"
+            size="m"
             onClick={() => void save(true)}
-            className="rounded bg-[#8b4513] px-4 py-2 text-sm"
           >
             Сохранить как активный
-          </button>
-          <button
+          </Button>
+          <Button
             type="button"
+            variant="secondary"
+            size="m"
             onClick={() => void save(false)}
-            className="rounded border border-[#f3e9d7]/30 px-4 py-2 text-sm"
           >
             Сохранить черновик
-          </button>
-          <button
+          </Button>
+          <Button
             type="button"
+            variant="secondary"
+            size="m"
             onClick={() =>
               setJsonText(JSON.stringify(DEFAULT_MAP_STYLE, null, 2))
             }
-            className="rounded px-4 py-2 text-sm text-[#d4b896]"
           >
             Сбросить к пресету
-          </button>
+          </Button>
         </div>
-        {msg && <p className="text-sm text-green-300">{msg}</p>}
-        {error && <p className="text-sm text-red-300">{error}</p>}
+        {msg && <p className="font-bbkv text-sm text-green-300">{msg}</p>}
+        {error && (
+          <p className="font-bbkv text-sm text-[#f7010d]">{error}</p>
+        )}
       </div>
     </main>
   );

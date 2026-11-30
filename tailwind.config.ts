@@ -11,6 +11,14 @@ export default {
       colors: {
         background: "var(--background)",
         foreground: "var(--foreground)",
+        ink: "#100f0e",
+        cream: "#fdf8f0",
+      },
+      boxShadow: {
+        popup: "var(--shadow-popup)",
+      },
+      fontFamily: {
+        bbkv: ['"BBKV Sans"', '"BBKV Sans VF"', "sans-serif"],
       },
     },
   },

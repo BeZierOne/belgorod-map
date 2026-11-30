@@ -1,6 +1,12 @@
+import { timingSafeEqual } from "crypto";
 import type { NextAuthOptions } from "next-auth";
 import CredentialsProvider from "next-auth/providers/credentials";
 import { getServerSession as nextGetServerSession } from "next-auth";
+import {
+  clearAuthFailures,
+  isAuthLocked,
+  registerAuthFailure,
+} from "@/lib/rate-limit";
 
 function teamEmails(): string[] {
   return (process.env.TEAM_EMAILS ?? "")
@@ -12,6 +18,17 @@ function teamEmails(): string[] {
 export function isTeamEmail(email: string | null | undefined): boolean {
   if (!email) return false;
   return teamEmails().includes(email.toLowerCase());
+}
+
+function passwordsMatch(provided: string, expected: string): boolean {
+  const a = Buffer.from(provided);
+  const b = Buffer.from(expected);
+  if (a.length !== b.length) {
+    // Equalize length leak a bit: compare against self then fail.
+    timingSafeEqual(a, a);
+    return false;
+  }
+  return timingSafeEqual(a, b);
 }
 
 export const authOptions: NextAuthOptions = {
@@ -28,8 +45,24 @@ export const authOptions: NextAuthOptions = {
         const email = credentials?.email?.trim().toLowerCase();
         const password = credentials?.password ?? "";
         const expected = process.env.TEAM_PASSWORD ?? "";
-        if (!email || !expected || password !== expected) return null;
-        if (!isTeamEmail(email)) return null;
+        const key = email || "unknown";
+
+        if (isAuthLocked(key)) {
+          await registerAuthFailure(key);
+          return null;
+        }
+
+        if (
+          !email ||
+          !expected ||
+          !isTeamEmail(email) ||
+          !passwordsMatch(password, expected)
+        ) {
+          await registerAuthFailure(key);
+          return null;
+        }
+
+        clearAuthFailures(key);
         return { id: email, email, name: email.split("@")[0] };
       },
     }),

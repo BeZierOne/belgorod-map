@@ -1,7 +1,22 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useSession } from "next-auth/react";
+import {
+  Button,
+  Chip,
+  CloseButton,
+  FormField,
+  Input,
+  Loader,
+  Modal,
+  RadioGroup,
+  TextField,
+  Upload,
+  YearBadge,
+  fileKindFromName,
+  type UploadFile,
+} from "@/components/ui";
 
 type Tag = { id: string; slug: string; nameRu: string };
 type Photo = {
@@ -19,22 +34,33 @@ type BuildingDetail = {
   address: string | null;
   note: string | null;
   year: number | null;
+  centroidLat: number;
+  centroidLng: number;
   photos: Photo[];
   isTeam: boolean;
 };
 
 const TAG_OPTIONS = [
-  "porog",
-  "lestnica",
-  "krysha",
-  "fasad",
-  "dvor",
-  "okno",
   "dver",
-  "interier",
+  "dvor",
   "detal",
+  "interier",
+  "krysha",
+  "lestnica",
   "obshchiy",
+  "okno",
+  "porog",
+  "fasad",
 ];
+
+const TELEGRAM_URL =
+  process.env.NEXT_PUBLIC_TELEGRAM_URL?.trim() || "https://t.me/";
+
+function formatMeta(data: BuildingDetail) {
+  const coords = `${data.centroidLat.toFixed(6)}, ${data.centroidLng.toFixed(6)}`;
+  if (data.address) return `${data.address} · ${coords}`;
+  return coords;
+}
 
 export function BuildingPanel({
   buildingId,
@@ -52,21 +78,19 @@ export function BuildingPanel({
   const [data, setData] = useState<BuildingDetail | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [showSuggest, setShowSuggest] = useState(false);
+  /** Team-only: view card vs add/edit form (Figma 27:1513). */
+  const [mode, setMode] = useState<"view" | "edit">("view");
   const [uploading, setUploading] = useState(false);
 
-  // upload form state
-  const [file, setFile] = useState<File | null>(null);
+  const [uploadMeta, setUploadMeta] = useState<UploadFile[]>([]);
+  const [uploadFiles, setUploadFiles] = useState<Record<string, File>>({});
+  const [uploadError, setUploadError] = useState<string | null>(null);
   const [caption, setCaption] = useState("");
   const [year, setYear] = useState("");
-  const [visibility, setVisibility] = useState<"public" | "team_only">("public");
+  const [visibility, setVisibility] = useState<"public" | "team_only">(
+    "team_only",
+  );
   const [selectedTags, setSelectedTags] = useState<string[]>([]);
-
-  // suggest form
-  const [suggestText, setSuggestText] = useState("");
-  const [suggestContact, setSuggestContact] = useState("");
-  const [suggestFile, setSuggestFile] = useState<File | null>(null);
-  const [suggestMsg, setSuggestMsg] = useState<string | null>(null);
 
   async function load() {
     setLoading(true);
@@ -74,45 +98,156 @@ export function BuildingPanel({
     try {
       const res = await fetch(`/api/buildings/${buildingId}`);
       if (!res.ok) throw new Error("Не удалось загрузить");
-      setData(await res.json());
+      const json = (await res.json()) as BuildingDetail;
+      setData(json);
+      return json;
     } catch (e) {
       setError(e instanceof Error ? e.message : "Ошибка");
+      return null;
     } finally {
       setLoading(false);
     }
   }
 
   useEffect(() => {
+    setMode("view");
+    setUploadMeta([]);
+    setUploadFiles({});
+    setUploadError(null);
+    setCaption("");
+    setYear("");
+    setSelectedTags([]);
+    setVisibility("team_only");
     void load();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [buildingId]);
 
-  async function onUpload(e: React.FormEvent) {
-    e.preventDefault();
-    if (!file) return;
-    setUploading(true);
-    try {
-      const fd = new FormData();
-      fd.append("file", file);
-      fd.append("caption", caption);
-      if (year) fd.append("year", year);
-      fd.append("visibility", visibility);
-      fd.append("tags", selectedTags.join(","));
-      const res = await fetch(`/api/buildings/${buildingId}/photos`, {
-        method: "POST",
-        body: fd,
-      });
-      if (!res.ok) {
-        const j = await res.json().catch(() => ({}));
-        throw new Error(j.error || "Ошибка загрузки");
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        if (mode === "edit" && isTeam) setMode("view");
+        else onClose();
       }
-      setFile(null);
-      setCaption("");
-      setYear("");
-      setSelectedTags([]);
-      setVisibility("public");
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose, mode, isTeam]);
+
+  function appendUploads(picked: File[]) {
+    const bad = picked.find(
+      (f) =>
+        !/\.(jpe?g|png)$/i.test(f.name) &&
+        !["image/jpeg", "image/png"].includes(f.type),
+    );
+    if (bad) {
+      setUploadError(`.${bad.name.split(".").pop()} не поддерживается`);
+      return;
+    }
+    setUploadError(null);
+    const nextMeta: UploadFile[] = picked.map((f, i) => ({
+      id: `${f.name}-${Date.now()}-${i}`,
+      name: f.name,
+      kind: fileKindFromName(f.name),
+      status: "ready" as const,
+    }));
+    setUploadMeta((prev) => [...prev, ...nextMeta]);
+    setUploadFiles((prev) => {
+      const copy = { ...prev };
+      nextMeta.forEach((m, i) => {
+        copy[m.id] = picked[i];
+      });
+      return copy;
+    });
+  }
+
+  function openEdit() {
+    if (!data) return;
+    const cover = data.photos[0];
+    setCaption(cover?.caption ?? data.note ?? "");
+    setYear(
+      cover?.year != null
+        ? String(cover.year)
+        : data.year != null
+          ? String(data.year)
+          : "",
+    );
+    setVisibility(cover?.visibility ?? "team_only");
+    setSelectedTags(cover?.tags.map((t) => t.slug) ?? []);
+    setUploadMeta([]);
+    setUploadFiles({});
+    setUploadError(null);
+    setMode("edit");
+  }
+
+  function openGuestSuggest() {
+    window.open(TELEGRAM_URL, "_blank", "noopener,noreferrer");
+  }
+
+  async function onSave(e: React.FormEvent) {
+    e.preventDefault();
+    if (!isTeam) return;
+    const entries = uploadMeta
+      .map((m) => ({ meta: m, file: uploadFiles[m.id] }))
+      .filter((x): x is { meta: UploadFile; file: File } => Boolean(x.file));
+
+    setUploading(true);
+    setError(null);
+    try {
+      if (entries.length === 0 && !data?.photos.length) {
+        setUploadError("Добавьте фото");
+        setUploading(false);
+        return;
+      }
+
+      for (const { meta, file } of entries) {
+        setUploadMeta((prev) =>
+          prev.map((f) =>
+            f.id === meta.id ? { ...f, status: "loading" } : f,
+          ),
+        );
+        const fd = new FormData();
+        fd.append("file", file);
+        fd.append("caption", caption);
+        if (year) fd.append("year", year);
+        fd.append("visibility", visibility);
+        fd.append("tags", selectedTags.join(","));
+        const res = await fetch(`/api/buildings/${buildingId}/photos`, {
+          method: "POST",
+          body: fd,
+        });
+        if (!res.ok) {
+          const j = await res.json().catch(() => ({}));
+          setUploadMeta((prev) =>
+            prev.map((f) =>
+              f.id === meta.id ? { ...f, status: "error" } : f,
+            ),
+          );
+          throw new Error(j.error || "Ошибка загрузки");
+        }
+        setUploadMeta((prev) =>
+          prev.map((f) =>
+            f.id === meta.id ? { ...f, status: "ready" } : f,
+          ),
+        );
+      }
+
+      // Year may live on the building; never copy photo caption into public note
+      // (team_only captions must not leak via GET /api/buildings/[id]).
+      const parsedYear = year ? parseInt(year, 10) : NaN;
+      if (Number.isFinite(parsedYear)) {
+        await fetch(`/api/buildings/${buildingId}`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ year: parsedYear }),
+        });
+      }
+
+      setUploadMeta([]);
+      setUploadFiles({});
+      setUploadError(null);
       await load();
       onChanged();
+      setMode("view");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Ошибка");
     } finally {
@@ -120,246 +255,246 @@ export function BuildingPanel({
     }
   }
 
-  async function toggleVisibility(photo: Photo) {
-    const next = photo.visibility === "public" ? "team_only" : "public";
-    await fetch(`/api/photos/${photo.id}`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ visibility: next }),
-    });
-    await load();
-    onChanged();
-  }
-
-  async function submitSuggest(e: React.FormEvent) {
-    e.preventDefault();
-    const fd = new FormData();
-    fd.append("text", suggestText);
-    fd.append("contact", suggestContact);
-    fd.append("buildingId", buildingId);
-    fd.append("type", "photo");
-    if (suggestFile) fd.append("file", suggestFile);
-    const res = await fetch("/api/corrections", { method: "POST", body: fd });
-    if (res.ok) {
-      setSuggestMsg("Заявка отправлена. Спасибо!");
-      setSuggestText("");
-      setSuggestContact("");
-      setSuggestFile(null);
-    } else {
-      setSuggestMsg("Не удалось отправить");
-    }
-  }
-
   function tagLabel(slug: string) {
     return tags.find((t) => t.slug === slug)?.nameRu ?? slug;
   }
 
+  const cover = data?.photos[0] ?? null;
+  const title = data?.name || data?.address || "Здание";
+  const meta = data ? formatMeta(data) : "";
+  const description = cover?.caption || data?.note || null;
+  const displayYear = cover?.year ?? data?.year ?? null;
+  const displayTags = useMemo(() => {
+    if (!data) return [] as Tag[];
+    const map = new Map<string, Tag>();
+    for (const p of data.photos) {
+      for (const t of p.tags) map.set(t.id, t);
+    }
+    return Array.from(map.values());
+  }, [data]);
+
+  const showPhotoCard = Boolean(cover) && mode === "view";
+
   return (
-    <aside className="pointer-events-auto absolute right-0 top-0 z-20 flex h-full w-full max-w-md flex-col border-l border-[#2c2416]/15 bg-[#f7f1e6]/97 shadow-xl backdrop-blur">
-      <div className="flex items-start justify-between gap-3 border-b border-[#2c2416]/10 px-4 py-3">
-        <div>
-          <h2 className="font-serif text-xl text-[#2c2416]">
-            {data?.name || data?.address || "Здание"}
-          </h2>
-          {data?.address && data?.name && (
-            <p className="text-sm text-[#5c4f3a]">{data.address}</p>
-          )}
-          {data?.year && (
-            <p className="text-xs text-[#8b7355]">Год: {data.year}</p>
-          )}
-        </div>
-        <button
-          type="button"
-          onClick={onClose}
-          className="rounded px-2 py-1 text-sm text-[#5c4f3a] hover:bg-[#2c2416]/10"
-        >
-          Закрыть
-        </button>
-      </div>
+    <div className="pointer-events-none absolute inset-0 z-20 flex items-stretch justify-end p-3 sm:p-4">
+      <div
+        className="pointer-events-auto absolute inset-0 bg-black/20"
+        aria-hidden
+        onClick={onClose}
+      />
+      <Modal
+        open
+        onClose={onClose}
+        className="pointer-events-auto relative z-[1] my-auto max-h-[calc(100dvh-1.5rem)] w-full max-w-[500px] overflow-y-auto sm:max-h-[calc(100dvh-2rem)]"
+      >
+        {loading && (
+          <div className="flex w-full items-center gap-2 px-6 py-8 text-sm text-[#515151]">
+            <Loader size={16} className="text-ink" />
+            <span className="font-bbkv">Загрузка…</span>
+          </div>
+        )}
 
-      <div className="flex-1 overflow-y-auto px-4 py-3">
-        {loading && <p className="text-sm text-[#5c4f3a]">Загрузка…</p>}
-        {error && <p className="text-sm text-red-700">{error}</p>}
+        {error && !loading && !data && (
+          <div className="flex w-full flex-col gap-3 px-6 py-6">
+            <p className="font-bbkv text-sm text-[#f7010d]">{error}</p>
+            <Button type="button" variant="secondary" size="m" onClick={onClose}>
+              Закрыть
+            </Button>
+          </div>
+        )}
 
-        {data && (
+        {data && !loading && mode === "edit" && isTeam && (
           <>
-            <section className="mb-4">
-              <h3 className="mb-2 text-sm font-medium uppercase tracking-wide text-[#8b7355]">
-                Фото ({data.photos.length})
-              </h3>
-              {data.photos.length === 0 && (
-                <p className="text-sm text-[#5c4f3a]">Пока нет снимков.</p>
-              )}
-              <ul className="space-y-3">
-                {data.photos.map((p) => (
-                  <li
-                    key={p.id}
-                    className="overflow-hidden rounded border border-[#2c2416]/10 bg-white"
-                  >
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img
-                      src={p.url}
-                      alt={p.caption || "Фото"}
-                      className="max-h-56 w-full object-cover"
-                    />
-                    <div className="space-y-1 p-2 text-sm">
-                      <div className="flex flex-wrap items-center gap-2">
-                        {p.visibility === "team_only" && (
-                          <span className="rounded bg-[#2c2416] px-1.5 py-0.5 text-[10px] uppercase tracking-wide text-[#f3e9d7]">
-                            секретно
-                          </span>
-                        )}
-                        {p.year && (
-                          <span className="text-xs text-[#8b7355]">{p.year}</span>
-                        )}
-                      </div>
-                      {p.caption && <p>{p.caption}</p>}
-                      <div className="flex flex-wrap gap-1">
-                        {p.tags.map((t) => (
-                          <span
-                            key={t.id}
-                            className="rounded bg-[#e8dcc8] px-1.5 py-0.5 text-[11px]"
-                          >
-                            {t.nameRu}
-                          </span>
-                        ))}
-                      </div>
-                      {isTeam && (
-                        <button
-                          type="button"
-                          onClick={() => void toggleVisibility(p)}
-                          className="text-xs text-[#8b4513] underline"
-                        >
-                          {p.visibility === "public"
-                            ? "Скрыть (только команда)"
-                            : "Опубликовать"}
-                        </button>
-                      )}
-                    </div>
-                  </li>
-                ))}
-              </ul>
-            </section>
+            <div className="flex w-full items-start gap-3 border-b border-[rgba(42,38,33,0.1)] px-6 pt-6">
+              <div className="flex min-w-0 flex-1 flex-col items-start pb-4">
+                <div className="font-bbkv w-full text-[24px] font-bold leading-normal text-[#100f0e]">
+                  {title}
+                </div>
+              </div>
+              <CloseButton onClick={onClose} />
+            </div>
 
-            {isTeam && (
-              <section className="mb-4 rounded border border-dashed border-[#8b4513]/40 bg-white/60 p-3">
-                <h3 className="mb-2 text-sm font-medium text-[#2c2416]">
-                  Добавить фото
-                </h3>
-                <form onSubmit={onUpload} className="space-y-2 text-sm">
-                  <input
-                    type="file"
-                    accept="image/*"
-                    onChange={(e) => setFile(e.target.files?.[0] ?? null)}
-                    className="w-full text-xs"
-                  />
-                  <input
-                    value={caption}
-                    onChange={(e) => setCaption(e.target.value)}
-                    placeholder="Подпись"
-                    className="w-full rounded border border-[#2c2416]/20 bg-white px-2 py-1.5"
-                  />
-                  <input
-                    value={year}
-                    onChange={(e) => setYear(e.target.value)}
-                    placeholder="Год"
-                    inputMode="numeric"
-                    className="w-full rounded border border-[#2c2416]/20 bg-white px-2 py-1.5"
-                  />
-                  <label className="flex items-center gap-2">
-                    <span>Видимость:</span>
-                    <select
-                      value={visibility}
-                      onChange={(e) =>
-                        setVisibility(e.target.value as "public" | "team_only")
-                      }
-                      className="rounded border border-[#2c2416]/20 bg-white px-2 py-1"
-                    >
-                      <option value="public">публичное</option>
-                      <option value="team_only">только команда</option>
-                    </select>
-                  </label>
-                  <div className="flex flex-wrap gap-1">
-                    {TAG_OPTIONS.map((slug) => {
-                      const on = selectedTags.includes(slug);
-                      return (
-                        <button
-                          key={slug}
-                          type="button"
-                          onClick={() =>
-                            setSelectedTags((prev) =>
-                              on
-                                ? prev.filter((s) => s !== slug)
-                                : [...prev, slug],
-                            )
-                          }
-                          className={`rounded px-2 py-0.5 text-[11px] ${
+            <form
+              onSubmit={onSave}
+              className="font-bbkv flex w-full flex-col items-start gap-6 px-6 pb-6 pt-3"
+            >
+              {error && <p className="text-sm text-[#f7010d]">{error}</p>}
+              <FormField label="Описание">
+                <TextField
+                  value={caption}
+                  onChange={(e) => setCaption(e.target.value)}
+                  placeholder="Подпись к фото"
+                  maxLength={300}
+                />
+              </FormField>
+              <FormField label="Год">
+                <Input
+                  narrow
+                  value={year}
+                  onChange={(e) => setYear(e.target.value)}
+                  inputMode="numeric"
+                  placeholder="1910"
+                />
+              </FormField>
+              <FormField label="Фото">
+                <Upload
+                  files={uploadMeta}
+                  error={uploadError}
+                  onFilesSelected={appendUploads}
+                  onRemove={(id) => {
+                    setUploadMeta((prev) => prev.filter((f) => f.id !== id));
+                    setUploadFiles((prev) => {
+                      const next = { ...prev };
+                      delete next[id];
+                      return next;
+                    });
+                  }}
+                />
+              </FormField>
+              <FormField label="Тэги">
+                <div className="flex flex-wrap content-start items-center gap-1 pt-[6px]">
+                  {TAG_OPTIONS.map((slug) => {
+                    const on = selectedTags.includes(slug);
+                    return (
+                      <Chip
+                        key={slug}
+                        chipStyle="secondary"
+                        active={on}
+                        onClick={() =>
+                          setSelectedTags((prev) =>
                             on
-                              ? "bg-[#8b4513] text-white"
-                              : "bg-[#e8dcc8] text-[#2c2416]"
-                          }`}
-                        >
-                          {tagLabel(slug)}
-                        </button>
-                      );
-                    })}
-                  </div>
-                  <button
-                    type="submit"
-                    disabled={!file || uploading}
-                    className="w-full rounded bg-[#2c2416] px-3 py-2 text-sm text-[#f3e9d7] disabled:opacity-50"
-                  >
-                    {uploading ? "Загрузка…" : "Сохранить фото"}
-                  </button>
-                </form>
-              </section>
-            )}
-
-            <section className="rounded border border-[#2c2416]/10 bg-white/50 p-3">
-              <button
-                type="button"
-                onClick={() => setShowSuggest((v) => !v)}
-                className="text-sm font-medium text-[#8b4513]"
+                              ? prev.filter((s) => s !== slug)
+                              : [...prev, slug],
+                          )
+                        }
+                      >
+                        {tagLabel(slug)}
+                      </Chip>
+                    );
+                  })}
+                </div>
+              </FormField>
+              <FormField label="Видимость" align="center">
+                <RadioGroup
+                  name="photo-visibility"
+                  value={visibility}
+                  onChange={(v) =>
+                    setVisibility(v as "public" | "team_only")
+                  }
+                  options={[
+                    { value: "public", label: "Публичное" },
+                    { value: "team_only", label: "Только для своих" },
+                  ]}
+                />
+              </FormField>
+              <div className="h-px w-full bg-[#ccc]" />
+              <Button
+                type="submit"
+                variant="primary"
+                size="L"
+                disabled={uploading}
+                className="disabled:opacity-50"
               >
-                {showSuggest ? "Скрыть форму" : "Предложить правку / фото"}
-              </button>
-              {showSuggest && (
-                <form onSubmit={submitSuggest} className="mt-2 space-y-2 text-sm">
-                  <textarea
-                    required
-                    value={suggestText}
-                    onChange={(e) => setSuggestText(e.target.value)}
-                    placeholder="Опишите правку или что на снимке…"
-                    rows={3}
-                    className="w-full rounded border border-[#2c2416]/20 bg-white px-2 py-1.5"
-                  />
-                  <input
-                    value={suggestContact}
-                    onChange={(e) => setSuggestContact(e.target.value)}
-                    placeholder="Контакт (необязательно)"
-                    className="w-full rounded border border-[#2c2416]/20 bg-white px-2 py-1.5"
-                  />
-                  <input
-                    type="file"
-                    accept="image/*"
-                    onChange={(e) => setSuggestFile(e.target.files?.[0] ?? null)}
-                    className="w-full text-xs"
-                  />
-                  <button
-                    type="submit"
-                    className="rounded bg-[#8b4513] px-3 py-1.5 text-white"
-                  >
-                    Отправить заявку
-                  </button>
-                  {suggestMsg && (
-                    <p className="text-xs text-[#5c4f3a]">{suggestMsg}</p>
-                  )}
-                </form>
-              )}
-            </section>
+                {uploading ? (
+                  <span className="inline-flex items-center gap-2">
+                    <Loader size={12} className="text-cream" />
+                    Сохранение…
+                  </span>
+                ) : (
+                  "Сохранить"
+                )}
+              </Button>
+            </form>
           </>
         )}
-      </div>
-    </aside>
+
+        {data && !loading && mode === "view" && (
+          <>
+            {showPhotoCard ? (
+              <div className="flex w-full flex-col items-start border-b border-[rgba(42,38,33,0.1)]">
+                <div className="relative h-[259px] w-full shrink-0 overflow-hidden rounded-t-[12px]">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src={cover!.url}
+                    alt={cover!.caption || title}
+                    className="size-full object-cover"
+                  />
+                  <CloseButton
+                    onClick={onClose}
+                    className="absolute right-3 top-3"
+                  />
+                  {displayYear != null && (
+                    <YearBadge
+                      year={displayYear}
+                      className="absolute left-3 top-3"
+                    />
+                  )}
+                </div>
+                <div className="flex w-full flex-col items-start px-6 pt-4">
+                  <p className="font-bbkv text-[16px] font-light leading-normal text-[#73767d]">
+                    {meta}
+                  </p>
+                  <h2 className="font-bbkv w-full text-[24px] font-bold leading-normal text-[#100f0e]">
+                    {title}
+                  </h2>
+                  {description && (
+                    <div className="font-bbkv w-full py-2 text-[16px] leading-normal text-[#100f0e]">
+                      {description}
+                    </div>
+                  )}
+                  {displayTags.length > 0 && (
+                    <div className="flex w-full flex-wrap content-center items-center gap-1 py-2">
+                      {displayTags.map((t) => (
+                        <Chip
+                          key={t.id}
+                          chipStyle="secondary"
+                          active={false}
+                        >
+                          {t.nameRu}
+                        </Chip>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </div>
+            ) : (
+              <div className="flex w-full items-start gap-3 border-b border-[rgba(42,38,33,0.1)] px-6 pt-6">
+                <div className="flex min-w-0 flex-1 flex-col items-start pb-4">
+                  <p className="font-bbkv text-[16px] font-light leading-normal text-[#73767d]">
+                    {meta}
+                  </p>
+                  <div className="font-bbkv w-full text-[24px] font-bold leading-normal text-[#100f0e]">
+                    {title}
+                  </div>
+                </div>
+                <CloseButton onClick={onClose} />
+              </div>
+            )}
+
+            <div className="flex w-full items-start gap-2 border-b border-[rgba(42,38,33,0.1)] px-6 pb-[18px] pt-6">
+              {isTeam ? (
+                <Button
+                  type="button"
+                  variant="primary"
+                  size="L"
+                  onClick={openEdit}
+                >
+                  {cover ? "Изменить" : "Дополнить"}
+                </Button>
+              ) : (
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="L"
+                  onClick={openGuestSuggest}
+                >
+                  Дополнить или поправить
+                </Button>
+              )}
+            </div>
+          </>
+        )}
+      </Modal>
+    </div>
   );
 }

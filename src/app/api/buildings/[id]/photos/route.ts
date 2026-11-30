@@ -1,11 +1,13 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireTeam } from "@/lib/auth";
-import { saveUpload } from "@/lib/storage";
+import { photoMediaUrl, saveUpload, UploadError } from "@/lib/storage";
 import { PhotoVisibility } from "@prisma/client";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
+
+const MAX_FILE_BYTES = 8 * 1024 * 1024;
 
 type Ctx = { params: Promise<{ id: string }> };
 
@@ -40,7 +42,16 @@ export async function POST(req: Request, ctx: Ctx) {
     .map((s) => s.trim())
     .filter(Boolean);
 
-  const { url } = await saveUpload(file);
+  let storageKey: string;
+  try {
+    const saved = await saveUpload(file, { maxBytes: MAX_FILE_BYTES });
+    storageKey = saved.storageKey;
+  } catch (e) {
+    if (e instanceof UploadError) {
+      return NextResponse.json({ error: e.message }, { status: e.status });
+    }
+    throw e;
+  }
 
   const tags = tagSlugs.length
     ? await prisma.tag.findMany({ where: { slug: { in: tagSlugs } } })
@@ -54,7 +65,7 @@ export async function POST(req: Request, ctx: Ctx) {
   const photo = await prisma.photo.create({
     data: {
       buildingId,
-      url,
+      url: storageKey,
       caption,
       year: Number.isFinite(year) ? year : null,
       visibility,
@@ -68,6 +79,7 @@ export async function POST(req: Request, ctx: Ctx) {
 
   return NextResponse.json({
     ...photo,
+    url: photoMediaUrl(photo.id),
     tags: photo.tags.map((t) => t.tag),
   });
 }

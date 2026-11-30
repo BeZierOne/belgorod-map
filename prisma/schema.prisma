@@ -107,3 +107,11 @@ model CorrectionRequest {
 
   @@index([status])
 }
+
+/// Durable binary blobs (photos / correction attachments) for hosted FS-less deploys.
+model StoredFile {
+  id        String   @id @default(cuid())
+  mime      String
+  data      Bytes
+  createdAt DateTime @default(now())
+}
