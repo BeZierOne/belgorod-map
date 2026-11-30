@@ -27,22 +27,25 @@ export function Marker({
   if (src) {
     return (
       <span
-        className={cn(
-          "inline-flex shrink-0 overflow-hidden rounded-full bg-[#dbdbdb] shadow-popup",
-          selected
-            ? "outline outline-[3px] outline-[#1b71f2] outline-offset-0 ring-4 ring-[rgba(27,113,242,0.35)]"
-            : "outline outline-[2px] outline-white outline-offset-0",
-          className,
-        )}
+        className={cn("inline-flex shrink-0", className)}
         style={{ width: size, height: size }}
       >
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img
-          src={src}
-          alt={alt}
-          className="size-full object-cover"
-          draggable={false}
-        />
+        <span
+          className={cn(
+            "block size-full overflow-hidden rounded-full bg-[#dbdbdb] shadow-popup transition-transform duration-200 ease-out hover:scale-110",
+            selected
+              ? "outline outline-[3px] outline-[#1b71f2] outline-offset-0 ring-4 ring-[rgba(27,113,242,0.35)]"
+              : "outline outline-[2px] outline-white outline-offset-0",
+          )}
+        >
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src={src}
+            alt={alt}
+            className="size-full object-cover"
+            draggable={false}
+          />
+        </span>
       </span>
     );
   }

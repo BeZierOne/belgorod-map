@@ -106,7 +106,7 @@ export default function CorrectionsPage() {
               className="shadow-popup rounded-[12px] border border-[#f3e9d7]/15 bg-[#2c2416] p-4"
             >
               <div className="mb-2 flex flex-wrap items-center gap-2 text-xs text-[#b8a48a]">
-                <Chip chipStyle="secondary" active={false} type="button">
+                <Chip chipStyle="secondary" active={false} interactive={false}>
                   {item.type}
                 </Chip>
                 <span className="font-bbkv">{item.status}</span>
