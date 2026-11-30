@@ -133,7 +133,8 @@ export function PhotoForm({
       </FormField>
 
       <FormField label="Тэги">
-        <div className="flex flex-wrap content-center items-center gap-1 pt-1.5">
+        {/* Figma chip wrap pt-[6px] so first chip line shares label baseline */}
+        <div className="flex flex-wrap content-center items-center gap-1 pt-[6px]">
           {tagOptions.map((name) => (
             <Chip
               key={name}
@@ -147,7 +148,7 @@ export function PhotoForm({
         </div>
       </FormField>
 
-      <FormField label="Видимость" className="items-center">
+      <FormField label="Видимость" align="center">
         <RadioGroup
           name="visibility"
           value={visibility}

@@ -7,25 +7,41 @@ export type FormFieldProps = {
   className?: string;
   /** Align label with single-line controls */
   labelClassName?: string;
+  /**
+   * Row cross-axis alignment.
+   * Figma Форма: most rows `start`; Видимость uses `center`.
+   */
+  align?: "start" | "center";
 };
 
-/** Label + control row used inside Figma Форма (33:3085). */
+/**
+ * Label + control row — Figma Form (33:2890) / Форма (33:3085).
+ *
+ * Label text is inset 13px from the top of the row so its baseline matches
+ * the first line of text inside the control (Text-field content at y≈9,
+ * year input pt 8, upload py 8, chips wrap pt 6). Figma uses
+ * text-box-trim/cap-alphabetic on the label (height 11 at 16px).
+ */
 export function FormField({
   label,
   children,
   className,
   labelClassName,
+  align = "start",
 }: FormFieldProps) {
   return (
     <div
       className={cn(
-        "flex w-full items-start gap-[58px]",
+        "flex w-full gap-[58px]",
+        align === "center" ? "items-center" : "items-start",
         className,
       )}
     >
       <div
         className={cn(
-          "font-bbkv flex h-[38px] w-[72px] shrink-0 items-start pt-[13px] text-[16px] leading-normal text-[#100f0e]",
+          "font-bbkv box-border w-[72px] shrink-0 pt-[13px] text-[16px] leading-none text-[#100f0e]",
+          /* Figma text-box-trim: trim-both + cap alphabetic (label node h=11) */
+          "[text-box-trim:trim-both] [text-box-edge:cap_alphabetic]",
           labelClassName,
         )}
       >

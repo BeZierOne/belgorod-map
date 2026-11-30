@@ -84,12 +84,13 @@ export function Upload({
         onDragLeave={() => setDragging(false)}
         onDrop={onDrop}
         className={cn(
-          "font-bbkv flex w-full items-center justify-between rounded-[8px] border border-dashed border-[rgba(0,0,0,0.4)] px-3 py-2 text-left text-[16px] leading-normal text-[#100f0e] outline-none transition-colors",
+          "font-bbkv flex w-full items-center justify-between rounded-[8px] border border-dashed border-[rgba(0,0,0,0.4)] px-3 py-2 text-left text-[16px] leading-none text-[#100f0e] outline-none transition-colors",
+          "[text-box-trim:trim-both] [text-box-edge:cap_alphabetic]",
           dragging && "border-black bg-black/5",
           "focus-visible:border-black",
         )}
       >
-        <span>
+        <span className="leading-none">
           Выберите фото{" "}
           <span className="text-[#777]">или перетащите сюда</span>
         </span>

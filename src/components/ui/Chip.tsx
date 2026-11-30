@@ -29,7 +29,8 @@ export function Chip({
       type={type}
       aria-pressed={active}
       className={cn(
-        "font-bbkv inline-flex shrink-0 flex-col items-start rounded-[8px] px-3 pb-[7px] pt-[5px] text-[14px] font-medium leading-normal outline-none transition-colors",
+        "font-bbkv inline-flex shrink-0 flex-col items-start rounded-[8px] px-3 pb-[7px] pt-[5px] text-[14px] font-medium leading-none outline-none transition-colors",
+        "[text-box-trim:trim-both] [text-box-edge:cap_alphabetic]",
         active && "bg-[#100f0e] text-white",
         !active &&
           secondary &&
