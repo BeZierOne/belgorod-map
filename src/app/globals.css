@@ -32,6 +32,15 @@
   box-shadow: var(--shadow-popup);
 }
 
+.chip-scroller {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.chip-scroller::-webkit-scrollbar {
+  display: none;
+}
+
 html,
 body {
   height: 100%;

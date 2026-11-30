@@ -1,5 +1,7 @@
 "use client";
 
+import { useCallback, useEffect, useRef, useState } from "react";
+
 type Tag = { id: string; slug: string; nameRu: string };
 
 export function TagFilter({
@@ -12,6 +14,34 @@ export function TagFilter({
   onChange: (slugs: string[]) => void;
 }) {
   const noneSelected = selected.length === 0;
+  const scrollerRef = useRef<HTMLDivElement>(null);
+  const [showLeftFade, setShowLeftFade] = useState(false);
+  const [showRightFade, setShowRightFade] = useState(false);
+
+  const updateFades = useCallback(() => {
+    const el = scrollerRef.current;
+    if (!el) return;
+    const max = el.scrollWidth - el.clientWidth;
+    setShowLeftFade(el.scrollLeft > 1);
+    setShowRightFade(max > 1 && el.scrollLeft < max - 1);
+  }, []);
+
+  useEffect(() => {
+    updateFades();
+    const el = scrollerRef.current;
+    if (!el) return;
+
+    const onScroll = () => updateFades();
+    el.addEventListener("scroll", onScroll, { passive: true });
+
+    const ro = new ResizeObserver(() => updateFades());
+    ro.observe(el);
+
+    return () => {
+      el.removeEventListener("scroll", onScroll);
+      ro.disconnect();
+    };
+  }, [updateFades, tags]);
 
   const toggleTag = (slug: string) => {
     if (selected.includes(slug)) {
@@ -25,7 +55,10 @@ export function TagFilter({
     /* Outer keeps overflow visible so multi-layer Shadow-popup is not clipped */
     <div className="shadow-popup pointer-events-auto relative w-[478px] max-w-[calc(100vw-2rem)] rounded-xl bg-white p-2.5">
       <div className="relative overflow-hidden">
-        <div className="flex items-center overflow-x-auto scrollbar-none">
+        <div
+          ref={scrollerRef}
+          className="chip-scroller flex items-center overflow-x-auto"
+        >
           <button
             type="button"
             onClick={() => onChange([])}
@@ -55,10 +88,18 @@ export function TagFilter({
             );
           })}
         </div>
-        <div
-          className="pointer-events-none absolute right-0 top-1/2 h-[49px] w-[22px] -translate-y-1/2 bg-gradient-to-l from-white to-transparent"
-          aria-hidden
-        />
+        {showLeftFade ? (
+          <div
+            className="pointer-events-none absolute left-0 top-1/2 z-[1] h-[49px] w-[22px] -translate-y-1/2 bg-gradient-to-r from-white to-transparent"
+            aria-hidden
+          />
+        ) : null}
+        {showRightFade ? (
+          <div
+            className="pointer-events-none absolute right-0 top-1/2 z-[1] h-[49px] w-[22px] -translate-y-1/2 bg-gradient-to-l from-white to-transparent"
+            aria-hidden
+          />
+        ) : null}
       </div>
     </div>
   );
