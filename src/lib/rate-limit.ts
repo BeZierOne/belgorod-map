@@ -70,6 +70,12 @@ export function clearAuthFailures(key: string) {
   buckets.delete(`auth:${key}`);
 }
 
+/** True when this identity is currently locked out. */
+export function isAuthLocked(key: string): boolean {
+  const bucket = buckets.get(`auth:${key}`);
+  return Boolean(bucket?.lockedUntil && bucket.lockedUntil > now());
+}
+
 export function clientKey(req: Request): string {
   const fwd = req.headers.get("x-forwarded-for");
   if (fwd) return fwd.split(",")[0]?.trim() || "unknown";

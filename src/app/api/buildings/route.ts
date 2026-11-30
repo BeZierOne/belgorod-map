@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getSession, isTeamEmail } from "@/lib/auth";
 import { buildingsToFeatureCollection } from "@/lib/geo";
+import { photoMediaUrl } from "@/lib/storage";
 import { PhotoVisibility } from "@prisma/client";
 
 export const dynamic = "force-dynamic";
@@ -34,7 +35,7 @@ export async function GET(req: Request) {
       photos: {
         where: photoWhere,
         orderBy: [{ order: "asc" }, { createdAt: "asc" }],
-        select: { id: true, url: true },
+        select: { id: true },
       },
     },
   });
@@ -54,7 +55,7 @@ export async function GET(req: Request) {
       centroidLat: b.centroidLat,
       centroidLng: b.centroidLng,
       photoCount: b.photos.length,
-      coverUrl: b.photos[0]?.url ?? null,
+      coverUrl: b.photos[0] ? photoMediaUrl(b.photos[0].id) : null,
     })),
   );
 

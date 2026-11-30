@@ -231,15 +231,14 @@ export function BuildingPanel({
         );
       }
 
-      if (caption || year) {
-        const parsedYear = year ? parseInt(year, 10) : NaN;
+      // Year may live on the building; never copy photo caption into public note
+      // (team_only captions must not leak via GET /api/buildings/[id]).
+      const parsedYear = year ? parseInt(year, 10) : NaN;
+      if (Number.isFinite(parsedYear)) {
         await fetch(`/api/buildings/${buildingId}`, {
           method: "PATCH",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            note: caption || null,
-            year: Number.isFinite(parsedYear) ? parsedYear : null,
-          }),
+          body: JSON.stringify({ year: parsedYear }),
         });
       }
 
