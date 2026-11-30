@@ -1,6 +1,6 @@
 "use client";
 
-import type { ReactNode } from "react";
+import type { CSSProperties, ReactNode } from "react";
 import { cn } from "./cn";
 import { Button } from "./Button";
 import { Chip } from "./Chip";
@@ -10,6 +10,7 @@ export type ModalProps = {
   open?: boolean;
   onClose?: () => void;
   className?: string;
+  style?: CSSProperties;
   children: ReactNode;
   /**
    * When false, renders as a non-blocking popup (Figma «попап»):
@@ -23,6 +24,7 @@ export function Modal({
   open = true,
   onClose,
   className,
+  style,
   children,
   modal = true,
 }: ModalProps) {
@@ -31,6 +33,7 @@ export function Modal({
     <div
       role="dialog"
       aria-modal={modal ? "true" : "false"}
+      style={style}
       className={cn(
         "shadow-popup relative flex w-full max-w-[500px] flex-col items-start overflow-hidden rounded-[12px] bg-white",
         className,
@@ -144,7 +147,7 @@ export function ModalBody({
       {tags?.length ? (
         <div className="flex flex-wrap content-center items-center gap-1 py-2">
           {tags.map((t) => (
-            <Chip key={t} chipStyle="secondary" active={false}>
+            <Chip key={t} chipStyle="secondary" active={false} interactive={false}>
               {t}
             </Chip>
           ))}

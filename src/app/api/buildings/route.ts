@@ -7,6 +7,11 @@ import { PhotoVisibility } from "@prisma/client";
 
 export const dynamic = "force-dynamic";
 
+/**
+ * GET /api/buildings?tags=slug1,slug2
+ * Multi-select OR: building appears if any of its (visible) photos has any listed tag.
+ * Empty / omitted tags → all buildings. Same tag slugs as card/popup photo tags.
+ */
 export async function GET(req: Request) {
   const { searchParams } = new URL(req.url);
   const tagsParam = searchParams.get("tags") ?? searchParams.get("tag");
@@ -30,7 +35,16 @@ export async function GET(req: Request) {
       : {}),
   };
 
+  // When filtering by tags, only fetch buildings that have at least one matching photo (OR).
   const buildings = await prisma.building.findMany({
+    where:
+      tagSlugs.length > 0
+        ? {
+            photos: {
+              some: photoWhere,
+            },
+          }
+        : undefined,
     include: {
       photos: {
         where: photoWhere,
@@ -40,14 +54,8 @@ export async function GET(req: Request) {
     },
   });
 
-  // When filtering by tag(s), only buildings that have matching photos (OR)
-  const filtered =
-    tagSlugs.length > 0
-      ? buildings.filter((b) => b.photos.length > 0)
-      : buildings;
-
   const fc = buildingsToFeatureCollection(
-    filtered.map((b) => ({
+    buildings.map((b) => ({
       id: b.id,
       name: b.name,
       address: b.address,

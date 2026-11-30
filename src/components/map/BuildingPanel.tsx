@@ -1,6 +1,13 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+  type FormEvent,
+} from "react";
 import { useSession } from "next-auth/react";
 import {
   Button,
@@ -17,6 +24,8 @@ import {
   fileKindFromName,
   type UploadFile,
 } from "@/components/ui";
+import { cn } from "@/components/ui/cn";
+import { PhotoGallery } from "./PhotoGallery";
 
 type Tag = { id: string; slug: string; nameRu: string };
 type Photo = {
@@ -56,6 +65,11 @@ const TAG_OPTIONS = [
 const TELEGRAM_URL =
   process.env.NEXT_PUBLIC_TELEGRAM_URL?.trim() || "https://t.me/";
 
+/** Open / close popup motion */
+const PANEL_MS = 280;
+/** View ↔ edit content crossfade */
+const MODE_MS = 260;
+
 function formatMeta(data: BuildingDetail) {
   const coords = `${data.centroidLat.toFixed(6)}, ${data.centroidLng.toFixed(6)}`;
   if (data.address) return `${data.address} · ${coords}`;
@@ -92,6 +106,13 @@ export function BuildingPanel({
   );
   const [selectedTags, setSelectedTags] = useState<string[]>([]);
 
+  const [entered, setEntered] = useState(false);
+  const [closing, setClosing] = useState(false);
+  const [modeAnimKey, setModeAnimKey] = useState(0);
+  /** Active slide in the cover gallery (only meaningful when photos.length > 1). */
+  const [photoIndex, setPhotoIndex] = useState(0);
+  const closeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
   async function load() {
     setLoading(true);
     setError(null);
@@ -102,6 +123,9 @@ export function BuildingPanel({
       if (!res.ok) throw new Error("Не удалось загрузить");
       const json = (await res.json()) as BuildingDetail;
       setData(json);
+      setPhotoIndex((i) =>
+        json.photos.length ? Math.min(i, json.photos.length - 1) : 0,
+      );
       return json;
     } catch (e) {
       setError(e instanceof Error ? e.message : "Ошибка");
@@ -120,20 +144,52 @@ export function BuildingPanel({
     setYear("");
     setSelectedTags([]);
     setVisibility("team_only");
+    setPhotoIndex(0);
+    setModeAnimKey((k) => k + 1);
     void load();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [buildingId]);
 
+  // Enter animation on mount / building change
+  useEffect(() => {
+    setEntered(false);
+    setClosing(false);
+    const id = requestAnimationFrame(() => {
+      requestAnimationFrame(() => setEntered(true));
+    });
+    return () => cancelAnimationFrame(id);
+  }, [buildingId]);
+
+  useEffect(() => {
+    return () => {
+      if (closeTimer.current) clearTimeout(closeTimer.current);
+    };
+  }, []);
+
+  function requestClose() {
+    if (closing) return;
+    setClosing(true);
+    setEntered(false);
+    closeTimer.current = setTimeout(() => {
+      onClose();
+    }, PANEL_MS);
+  }
+
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
-        if (mode === "edit" && isTeam) setMode("view");
-        else onClose();
+        if (mode === "edit" && isTeam) {
+          setMode("view");
+          setModeAnimKey((k) => k + 1);
+        } else {
+          requestClose();
+        }
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [onClose, mode, isTeam]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [mode, isTeam, closing]);
 
   function appendUploads(picked: File[]) {
     const bad = picked.find(
@@ -164,28 +220,31 @@ export function BuildingPanel({
 
   function openEdit() {
     if (!data) return;
-    const cover = data.photos[0];
-    setCaption(cover?.caption ?? data.note ?? "");
+    const current =
+      data.photos[Math.min(photoIndex, Math.max(0, data.photos.length - 1))] ??
+      data.photos[0];
+    setCaption(current?.caption ?? data.note ?? "");
     setYear(
-      cover?.year != null
-        ? String(cover.year)
+      current?.year != null
+        ? String(current.year)
         : data.year != null
           ? String(data.year)
           : "",
     );
-    setVisibility(cover?.visibility ?? "team_only");
-    setSelectedTags(cover?.tags.map((t) => t.slug) ?? []);
+    setVisibility(current?.visibility ?? "team_only");
+    setSelectedTags(current?.tags.map((t) => t.slug) ?? []);
     setUploadMeta([]);
     setUploadFiles({});
     setUploadError(null);
     setMode("edit");
+    setModeAnimKey((k) => k + 1);
   }
 
   function openGuestSuggest() {
     window.open(TELEGRAM_URL, "_blank", "noopener,noreferrer");
   }
 
-  async function onSave(e: React.FormEvent) {
+  async function onSave(e: FormEvent) {
     e.preventDefault();
     if (!isTeam) return;
     const entries = uploadMeta
@@ -253,6 +312,7 @@ export function BuildingPanel({
       setVisibility("team_only");
       // Return to view and reload building/photos so the popup shows fresh state
       setMode("view");
+      setModeAnimKey((k) => k + 1);
       const refreshed = await load();
       if (!refreshed) {
         throw new Error("Не удалось обновить карточку");
@@ -269,33 +329,47 @@ export function BuildingPanel({
     return tags.find((t) => t.slug === slug)?.nameRu ?? slug;
   }
 
-  const cover = data?.photos[0] ?? null;
+  const photos = data?.photos ?? [];
+  const activePhoto =
+    photos[Math.min(photoIndex, Math.max(0, photos.length - 1))] ?? null;
+  const cover = photos[0] ?? null;
   const title = data?.name || data?.address || "Здание";
   const meta = data ? formatMeta(data) : "";
-  const description = cover?.caption || data?.note || null;
-  const displayYear = cover?.year ?? data?.year ?? null;
+  // Caption / year / tags follow the active gallery slide (plain cover when 1 photo)
+  const description = activePhoto?.caption || data?.note || null;
+  const displayYear = activePhoto?.year ?? data?.year ?? null;
   const displayTags = useMemo(() => {
-    if (!data) return [] as Tag[];
-    const map = new Map<string, Tag>();
-    for (const p of data.photos) {
-      for (const t of p.tags) map.set(t.id, t);
-    }
-    return Array.from(map.values());
-  }, [data]);
+    if (!activePhoto) return [] as Tag[];
+    return activePhoto.tags;
+  }, [activePhoto]);
 
   const showPhotoCard = Boolean(cover) && mode === "view";
+  const panelOpen = entered && !closing;
 
   // Non-blocking popup — Figma Guest Map 24:1088: 16px inset, попап top-right
-  // (x=908 in 1408 content → flush to right of 16px pad). Use flex end, not
-  // absolute on the card: Modal base has `relative`, and cn() does not merge
-  // Tailwind conflicts, so `absolute` was losing and the card sat on the left.
   return (
-    <div className="pointer-events-none absolute inset-0 z-20 flex items-start justify-end p-4">
+    <div
+      className={cn(
+        "pointer-events-none absolute inset-0 z-20 flex items-start justify-end p-4 transition-opacity ease-out",
+        panelOpen ? "opacity-100" : "opacity-0",
+      )}
+      style={{ transitionDuration: `${PANEL_MS}ms` }}
+    >
       <Modal
         open
         modal={false}
-        onClose={onClose}
-        className="pointer-events-auto max-h-[calc(100dvh-2rem)] w-full shrink-0 overflow-y-auto"
+        onClose={requestClose}
+        className={cn(
+          "pointer-events-auto max-h-[calc(100dvh-2rem)] w-full shrink-0 overflow-y-auto transition-[transform,opacity] ease-[cubic-bezier(0.22,1,0.36,1)]",
+          panelOpen
+            ? "translate-y-0 scale-100 opacity-100"
+            : "translate-y-3 scale-[0.97] opacity-0",
+        )}
+        style={
+          {
+            transitionDuration: `${PANEL_MS}ms`,
+          } as CSSProperties
+        }
       >
         {loading && (
           <div className="flex w-full items-center gap-2 px-6 py-8 text-sm text-[#515151]">
@@ -307,204 +381,243 @@ export function BuildingPanel({
         {error && !loading && !data && (
           <div className="flex w-full flex-col gap-3 px-6 py-6">
             <p className="font-bbkv text-sm text-[#f7010d]">{error}</p>
-            <Button type="button" variant="secondary" size="m" onClick={onClose}>
+            <Button
+              type="button"
+              variant="secondary"
+              size="m"
+              onClick={requestClose}
+            >
               Закрыть
             </Button>
           </div>
         )}
 
-        {data && !loading && mode === "edit" && isTeam && (
-          <>
-            <div className="flex w-full items-start gap-3 border-b border-[rgba(42,38,33,0.1)] px-6 pt-6">
-              <div className="flex min-w-0 flex-1 flex-col items-start pb-4">
-                <div className="font-bbkv w-full text-[24px] font-bold leading-normal text-[#100f0e]">
-                  {title}
-                </div>
-              </div>
-              <CloseButton onClick={onClose} />
-            </div>
-
-            <form
-              onSubmit={onSave}
-              className="font-bbkv flex w-full flex-col items-start gap-6 px-6 pb-6 pt-3"
-            >
-              {error && <p className="text-sm text-[#f7010d]">{error}</p>}
-              <FormField label="Описание">
-                <TextField
-                  value={caption}
-                  onChange={(e) => setCaption(e.target.value)}
-                  placeholder="Подпись к фото"
-                  maxLength={300}
-                />
-              </FormField>
-              <FormField label="Год">
-                <Input
-                  narrow
-                  value={year}
-                  onChange={(e) => setYear(e.target.value)}
-                  inputMode="numeric"
-                  placeholder="1910"
-                />
-              </FormField>
-              <FormField label="Фото">
-                <Upload
-                  files={uploadMeta}
-                  error={uploadError}
-                  onFilesSelected={appendUploads}
-                  onRemove={(id) => {
-                    setUploadMeta((prev) => prev.filter((f) => f.id !== id));
-                    setUploadFiles((prev) => {
-                      const next = { ...prev };
-                      delete next[id];
-                      return next;
-                    });
-                  }}
-                />
-              </FormField>
-              <FormField label="Тэги">
-                <div className="flex flex-wrap content-start items-center gap-1 pt-[6px]">
-                  {TAG_OPTIONS.map((slug) => {
-                    const on = selectedTags.includes(slug);
-                    return (
-                      <Chip
-                        key={slug}
-                        chipStyle="secondary"
-                        active={on}
-                        onClick={() =>
-                          setSelectedTags((prev) =>
-                            on
-                              ? prev.filter((s) => s !== slug)
-                              : [...prev, slug],
-                          )
-                        }
-                      >
-                        {tagLabel(slug)}
-                      </Chip>
-                    );
-                  })}
-                </div>
-              </FormField>
-              <FormField label="Видимость" align="center">
-                <RadioGroup
-                  name="photo-visibility"
-                  value={visibility}
-                  onChange={(v) =>
-                    setVisibility(v as "public" | "team_only")
-                  }
-                  options={[
-                    { value: "public", label: "Публичное" },
-                    { value: "team_only", label: "Только для своих" },
-                  ]}
-                />
-              </FormField>
-              <div className="h-px w-full bg-[#ccc]" />
-              <Button
-                type="submit"
-                variant="primary"
-                size="L"
-                disabled={uploading}
-                className="disabled:opacity-50"
-              >
-                {uploading ? (
-                  <span className="inline-flex items-center gap-2">
-                    <Loader size={12} className="text-cream" />
-                    Сохранение…
-                  </span>
-                ) : (
-                  "Сохранить"
-                )}
-              </Button>
-            </form>
-          </>
-        )}
-
-        {data && !loading && mode === "view" && (
-          <>
-            {showPhotoCard ? (
-              <div className="flex w-full flex-col items-start border-b border-[rgba(42,38,33,0.1)]">
-                <div className="relative h-[259px] w-full shrink-0 overflow-hidden rounded-t-[12px]">
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img
-                    src={cover!.url}
-                    alt={cover!.caption || title}
-                    className="size-full object-cover"
-                  />
-                  <CloseButton
-                    onClick={onClose}
-                    className="absolute right-3 top-3"
-                  />
-                  {displayYear != null && (
-                    <YearBadge
-                      year={displayYear}
-                      className="absolute left-3 top-3"
-                    />
-                  )}
-                </div>
-                <div className="flex w-full flex-col items-start px-6 pt-4">
-                  <p className="font-bbkv text-[16px] font-light leading-normal text-[#73767d]">
-                    {meta}
-                  </p>
-                  <h2 className="font-bbkv w-full text-[24px] font-bold leading-normal text-[#100f0e]">
-                    {title}
-                  </h2>
-                  {description && (
-                    <div className="font-bbkv w-full py-2 text-[16px] leading-normal text-[#100f0e]">
-                      {description}
+        {data && !loading && (
+          <div
+            key={`${mode}-${modeAnimKey}`}
+            className="building-panel-mode w-full"
+            style={{ animationDuration: `${MODE_MS}ms` }}
+          >
+            {mode === "edit" && isTeam ? (
+              <>
+                <div className="flex w-full items-start gap-3 border-b border-[rgba(42,38,33,0.1)] px-6 pt-6">
+                  <div className="flex min-w-0 flex-1 flex-col items-start pb-4">
+                    <div className="font-bbkv w-full text-[24px] font-bold leading-normal text-[#100f0e]">
+                      {title}
                     </div>
-                  )}
-                  {displayTags.length > 0 && (
-                    <div className="flex w-full flex-wrap content-center items-center gap-1 py-2">
-                      {displayTags.map((t) => (
-                        <Chip
-                          key={t.id}
-                          chipStyle="secondary"
-                          active={false}
-                        >
-                          {t.nameRu}
-                        </Chip>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              </div>
-            ) : (
-              <div className="flex w-full items-start gap-3 border-b border-[rgba(42,38,33,0.1)] px-6 pt-6">
-                <div className="flex min-w-0 flex-1 flex-col items-start pb-4">
-                  <p className="font-bbkv text-[16px] font-light leading-normal text-[#73767d]">
-                    {meta}
-                  </p>
-                  <div className="font-bbkv w-full text-[24px] font-bold leading-normal text-[#100f0e]">
-                    {title}
                   </div>
+                  <CloseButton onClick={requestClose} />
                 </div>
-                <CloseButton onClick={onClose} />
-              </div>
-            )}
 
-            <div className="flex w-full items-start gap-2 border-b border-[rgba(42,38,33,0.1)] px-6 pb-[18px] pt-6">
-              {isTeam ? (
-                <Button
-                  type="button"
-                  variant="primary"
-                  size="L"
-                  onClick={openEdit}
+                <form
+                  onSubmit={onSave}
+                  className="font-bbkv flex w-full flex-col items-start gap-6 px-6 pb-6 pt-3"
                 >
-                  {cover ? "Изменить" : "Дополнить"}
-                </Button>
-              ) : (
-                <Button
-                  type="button"
-                  variant="secondary"
-                  size="L"
-                  onClick={openGuestSuggest}
-                >
-                  Дополнить или поправить
-                </Button>
-              )}
-            </div>
-          </>
+                  {error && <p className="text-sm text-[#f7010d]">{error}</p>}
+                  <FormField label="Описание">
+                    <TextField
+                      value={caption}
+                      onChange={(e) => setCaption(e.target.value)}
+                      placeholder="Подпись к фото"
+                      maxLength={300}
+                    />
+                  </FormField>
+                  <FormField label="Год">
+                    <Input
+                      narrow
+                      value={year}
+                      onChange={(e) => setYear(e.target.value)}
+                      inputMode="numeric"
+                      placeholder="1910"
+                    />
+                  </FormField>
+                  <FormField label="Фото">
+                    <Upload
+                      files={uploadMeta}
+                      error={uploadError}
+                      onFilesSelected={appendUploads}
+                      onRemove={(id) => {
+                        setUploadMeta((prev) =>
+                          prev.filter((f) => f.id !== id),
+                        );
+                        setUploadFiles((prev) => {
+                          const next = { ...prev };
+                          delete next[id];
+                          return next;
+                        });
+                      }}
+                    />
+                  </FormField>
+                  <FormField label="Тэги">
+                    <div className="flex flex-wrap content-start items-center gap-1 pt-[6px]">
+                      {TAG_OPTIONS.map((slug) => {
+                        const on = selectedTags.includes(slug);
+                        return (
+                          <Chip
+                            key={slug}
+                            chipStyle="secondary"
+                            active={on}
+                            onClick={() =>
+                              setSelectedTags((prev) =>
+                                on
+                                  ? prev.filter((s) => s !== slug)
+                                  : [...prev, slug],
+                              )
+                            }
+                          >
+                            {tagLabel(slug)}
+                          </Chip>
+                        );
+                      })}
+                    </div>
+                  </FormField>
+                  <FormField label="Видимость" align="center">
+                    <RadioGroup
+                      name="photo-visibility"
+                      value={visibility}
+                      onChange={(v) =>
+                        setVisibility(v as "public" | "team_only")
+                      }
+                      options={[
+                        { value: "public", label: "Публичное" },
+                        { value: "team_only", label: "Только для своих" },
+                      ]}
+                    />
+                  </FormField>
+                  <div className="h-px w-full bg-[#ccc]" />
+                  <Button
+                    type="submit"
+                    variant="primary"
+                    size="L"
+                    disabled={uploading}
+                    className="disabled:opacity-50"
+                  >
+                    {uploading ? (
+                      <span className="inline-flex items-center gap-2">
+                        <Loader size={12} className="text-cream" />
+                        Сохранение…
+                      </span>
+                    ) : (
+                      "Сохранить"
+                    )}
+                  </Button>
+                </form>
+              </>
+            ) : (
+              <>
+                {showPhotoCard ? (
+                  <div className="flex w-full flex-col items-start border-b border-[rgba(42,38,33,0.1)]">
+                    <PhotoGallery
+                      photos={photos}
+                      alt={title}
+                      index={photoIndex}
+                      onIndexChange={setPhotoIndex}
+                    >
+                      <CloseButton
+                        onClick={requestClose}
+                        className="absolute right-3 top-3 z-[2]"
+                      />
+                      {displayYear != null && (
+                        <YearBadge
+                          year={displayYear}
+                          className="absolute left-3 top-3 z-[2]"
+                        />
+                      )}
+                    </PhotoGallery>
+                    <div
+                      className={cn(
+                        "flex w-full flex-col items-start px-6",
+                        photos.length > 1 ? "pt-2" : "pt-4",
+                      )}
+                    >
+                      <p className="font-bbkv text-[16px] font-light leading-normal text-[#73767d]">
+                        {meta}
+                      </p>
+                      <h2 className="font-bbkv w-full text-[24px] font-bold leading-normal text-[#100f0e]">
+                        {title}
+                      </h2>
+                      {description && (
+                        <div className="font-bbkv w-full py-2 text-[16px] leading-normal text-[#100f0e]">
+                          {description}
+                        </div>
+                      )}
+                      {displayTags.length > 0 && (
+                        <div className="flex w-full flex-wrap content-center items-center gap-1 py-2">
+                          {displayTags.map((t) => (
+                            <Chip
+                              key={t.id}
+                              chipStyle="secondary"
+                              active={false}
+                              interactive={false}
+                            >
+                              {t.nameRu}
+                            </Chip>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                ) : (
+                  <div className="flex w-full items-start gap-3 border-b border-[rgba(42,38,33,0.1)] px-6 pt-6">
+                    <div className="flex min-w-0 flex-1 flex-col items-start pb-4">
+                      <p className="font-bbkv text-[16px] font-light leading-normal text-[#73767d]">
+                        {meta}
+                      </p>
+                      <div className="font-bbkv w-full text-[24px] font-bold leading-normal text-[#100f0e]">
+                        {title}
+                      </div>
+                    </div>
+                    <CloseButton onClick={requestClose} />
+                  </div>
+                )}
+
+                <div className="flex w-full items-start gap-2 border-b border-[rgba(42,38,33,0.1)] px-6 pb-[18px] pt-6">
+                  {isTeam ? (
+                    <Button
+                      type="button"
+                      variant="primary"
+                      size="L"
+                      onClick={openEdit}
+                    >
+                      {cover ? "Изменить" : "Дополнить"}
+                    </Button>
+                  ) : (
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      size="L"
+                      onClick={openGuestSuggest}
+                    >
+                      Дополнить или поправить
+                    </Button>
+                  )}
+                </div>
+              </>
+            )}
+          </div>
         )}
       </Modal>
+
+      <style jsx global>{`
+        @keyframes building-panel-mode-in {
+          from {
+            opacity: 0;
+            transform: translateY(10px);
+          }
+          to {
+            opacity: 1;
+            transform: translateY(0);
+          }
+        }
+        .building-panel-mode {
+          animation: building-panel-mode-in ease-out both;
+        }
+        @media (prefers-reduced-motion: reduce) {
+          .building-panel-mode {
+            animation: none;
+          }
+        }
+      `}</style>
     </div>
   );
 }

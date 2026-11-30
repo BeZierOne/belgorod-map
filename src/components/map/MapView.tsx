@@ -37,6 +37,7 @@ function createPhotoMarkerEl(opts: {
 }): HTMLButtonElement {
   const el = document.createElement("button");
   el.type = "button";
+  // Outer gets MapLibre's inline translate — hover scale lives on .belgorod-marker-face
   el.className = "belgorod-marker";
   el.dataset.buildingId = opts.id;
   el.title = opts.name || "Здание с фото";
@@ -48,11 +49,16 @@ function createPhotoMarkerEl(opts: {
   );
   setMarkerSelected(el, opts.selected);
 
+  const face = document.createElement("span");
+  face.className = "belgorod-marker-face";
+  face.setAttribute("aria-hidden", "true");
+
   const img = document.createElement("img");
   img.src = opts.coverUrl;
   img.alt = "";
   img.draggable = false;
-  el.appendChild(img);
+  face.appendChild(img);
+  el.appendChild(face);
 
   el.addEventListener("click", (ev) => {
     ev.stopPropagation();
@@ -167,6 +173,7 @@ export function MapView() {
 
     clearMarkers();
     const currentSelected = selectedIdRef.current;
+    const visibleIds = new Set<string>();
     for (const feature of fc.features ?? []) {
       const props = feature.properties as {
         id: string;
@@ -176,6 +183,7 @@ export function MapView() {
         name?: string;
         coverUrl?: string | null;
       };
+      if (props.id) visibleIds.add(props.id);
       if (!props.photoCount || props.photoCount < 1 || !props.coverUrl) continue;
       const el = createPhotoMarkerEl({
         id: props.id,
@@ -190,7 +198,15 @@ export function MapView() {
         .addTo(map);
       markersRef.current.push({ id: props.id, marker, el });
     }
-    setStatus(`${fc.features?.length ?? 0} зданий`);
+    // Drop open card if tag filter removed that building from the map
+    if (currentSelected && !visibleIds.has(currentSelected)) {
+      setSelectedId(null);
+    }
+    const tagHint =
+      selectedTags.length > 0
+        ? ` · теги: ${selectedTags.join(", ")}`
+        : "";
+    setStatus(`${fc.features?.length ?? 0} зданий${tagHint}`);
   }, [selectedTags, selectBuilding]);
 
   // Sync selected ring without reloading GeoJSON
@@ -285,40 +301,77 @@ export function MapView() {
       )}
 
       <style jsx global>{`
-        /* Photo thumbnail markers — Figma Guest Map 33:3144 */
+        /* Photo thumbnail markers — Figma Guest Map 33:3144
+           MapLibre writes inline transform on the root; hover scale on inner face. */
         .belgorod-marker {
           width: 48px;
           height: 48px;
           padding: 0;
           border: none;
-          border-radius: 9999px;
-          overflow: hidden;
-          background: #dbdbdb;
+          background: transparent;
           cursor: pointer;
-          box-shadow: var(--shadow-popup);
-          outline: 2px solid #fff;
-          outline-offset: 0;
           display: inline-flex;
           align-items: center;
           justify-content: center;
-          transition: transform 0.12s ease, outline-color 0.12s ease,
-            box-shadow 0.12s ease;
+          z-index: 1;
         }
-        .belgorod-marker img {
+        .belgorod-marker-face {
+          width: 48px;
+          height: 48px;
+          border-radius: 9999px;
+          overflow: hidden;
+          background: #dbdbdb;
+          box-shadow: var(--shadow-popup);
+          outline: 2px solid #fff;
+          outline-offset: 0;
+          display: block;
+          transform: scale(1);
+          transition:
+            transform 0.2s cubic-bezier(0.22, 1, 0.36, 1),
+            outline-color 0.2s ease,
+            box-shadow 0.2s ease,
+            filter 0.2s ease;
+          will-change: transform;
+        }
+        .belgorod-marker-face img {
           width: 100%;
           height: 100%;
           object-fit: cover;
           pointer-events: none;
+          display: block;
         }
         .belgorod-marker:hover {
-          transform: scale(1.08);
+          z-index: 3;
+        }
+        .belgorod-marker:hover .belgorod-marker-face {
+          transform: scale(1.12);
+          filter: brightness(1.04);
+        }
+        .belgorod-marker:active .belgorod-marker-face {
+          transform: scale(0.96);
+          transition-duration: 0.08s;
         }
         .belgorod-marker.is-selected {
+          z-index: 2;
+        }
+        .belgorod-marker.is-selected .belgorod-marker-face {
           outline: 3px solid #1b71f2;
           box-shadow:
             var(--shadow-popup),
             0 0 0 4px rgba(27, 113, 242, 0.35);
-          z-index: 2;
+        }
+        .belgorod-marker.is-selected:hover .belgorod-marker-face {
+          transform: scale(1.1);
+        }
+        @media (prefers-reduced-motion: reduce) {
+          .belgorod-marker-face,
+          .belgorod-marker:hover .belgorod-marker-face,
+          .belgorod-marker:active .belgorod-marker-face,
+          .belgorod-marker.is-selected:hover .belgorod-marker-face {
+            transition: none;
+            transform: none;
+            filter: none;
+          }
         }
         .maplibregl-ctrl-attrib {
           font-size: 10px;

@@ -22,6 +22,7 @@ export function TagFilter({
     active: false,
     moved: false,
     suppressClick: false,
+    pointerId: -1,
     startX: 0,
     startScroll: 0,
   });
@@ -58,15 +59,16 @@ export function TagFilter({
     if (e.pointerType === "mouse" && e.button !== 0) return;
     const el = scrollerRef.current;
     if (!el) return;
+    // Do NOT setPointerCapture here — capturing on the scroller steals the
+    // click target from chip buttons in Chrome. Capture only after drag starts.
     dragRef.current = {
       active: true,
       moved: false,
       suppressClick: false,
+      pointerId: e.pointerId,
       startX: e.clientX,
       startScroll: el.scrollLeft,
     };
-    el.setPointerCapture(e.pointerId);
-    setDragging(true);
   };
 
   const onPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
@@ -76,6 +78,12 @@ export function TagFilter({
     const dx = e.clientX - drag.startX;
     if (!drag.moved && Math.abs(dx) >= DRAG_THRESHOLD_PX) {
       drag.moved = true;
+      try {
+        el.setPointerCapture(e.pointerId);
+      } catch {
+        /* ignore */
+      }
+      setDragging(true);
     }
     if (drag.moved) {
       el.scrollLeft = drag.startScroll - dx;
@@ -94,6 +102,7 @@ export function TagFilter({
     }
     drag.active = false;
     drag.moved = false;
+    drag.pointerId = -1;
     setDragging(false);
   };
 
