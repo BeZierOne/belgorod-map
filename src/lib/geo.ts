@@ -40,6 +40,7 @@ export function buildingsToFeatureCollection(
     centroidLat: number;
     centroidLng: number;
     photoCount?: number;
+    coverUrl?: string | null;
   }>,
 ): FeatureCollection {
   const features: Feature[] = buildings.map((b) => ({
@@ -52,6 +53,7 @@ export function buildingsToFeatureCollection(
       centroidLat: b.centroidLat,
       centroidLng: b.centroidLng,
       photoCount: b.photoCount ?? 0,
+      coverUrl: b.coverUrl ?? null,
     },
     geometry: b.geometry as BuildingGeom,
   }));

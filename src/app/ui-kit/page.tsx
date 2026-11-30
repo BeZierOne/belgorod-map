@@ -629,7 +629,7 @@ export default function UiKitPage() {
         <Section
           id="marker"
           title="Marker"
-          hint="Photo-count pin. Click to increment."
+          hint="Count pin (24:981) + photo thumbnail / selected (Guest Map 33:3144)."
         >
           <div className="flex flex-wrap items-center gap-6 rounded-[12px] bg-[#2a2a2a] p-8">
             <button
@@ -642,6 +642,15 @@ export default function UiKitPage() {
             </button>
             <Marker count={3} size={28} />
             <Marker count={12} size={40} />
+            <Marker
+              src="/ui-kit/marker-sample.png"
+              alt="Пример"
+            />
+            <Marker
+              src="/ui-kit/marker-sample.png"
+              selected
+              alt="Выбрано"
+            />
             <LogLine text={`Active marker count: ${markerCount}`} />
           </div>
         </Section>

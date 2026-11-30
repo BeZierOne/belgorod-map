@@ -22,16 +22,19 @@ export async function GET(req: Request) {
     ? undefined
     : { visibility: PhotoVisibility.public };
 
+  const photoWhere = {
+    ...(visibilityFilter ?? {}),
+    ...(tagSlugs.length > 0
+      ? { tags: { some: { tag: { slug: { in: tagSlugs } } } } }
+      : {}),
+  };
+
   const buildings = await prisma.building.findMany({
     include: {
       photos: {
-        where: {
-          ...(visibilityFilter ?? {}),
-          ...(tagSlugs.length > 0
-            ? { tags: { some: { tag: { slug: { in: tagSlugs } } } } }
-            : {}),
-        },
-        select: { id: true },
+        where: photoWhere,
+        orderBy: [{ order: "asc" }, { createdAt: "asc" }],
+        select: { id: true, url: true },
       },
     },
   });
@@ -51,6 +54,7 @@ export async function GET(req: Request) {
       centroidLat: b.centroidLat,
       centroidLng: b.centroidLng,
       photoCount: b.photos.length,
+      coverUrl: b.photos[0]?.url ?? null,
     })),
   );
 

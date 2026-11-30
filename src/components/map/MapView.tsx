@@ -12,10 +12,57 @@ import { useSession } from "next-auth/react";
 
 type Tag = { id: string; slug: string; nameRu: string };
 
+type MarkerEntry = {
+  id: string;
+  marker: maplibregl.Marker;
+  el: HTMLButtonElement;
+};
+
+function setMarkerSelected(el: HTMLButtonElement, selected: boolean) {
+  el.classList.toggle("is-selected", selected);
+  el.setAttribute("aria-pressed", selected ? "true" : "false");
+}
+
+/** DOM twin of kit `Marker` photo variant (React can't mount into MapLibre el). */
+function createPhotoMarkerEl(opts: {
+  id: string;
+  name?: string;
+  coverUrl: string;
+  photoCount: number;
+  selected: boolean;
+  onClick: (id: string) => void;
+}): HTMLButtonElement {
+  const el = document.createElement("button");
+  el.type = "button";
+  el.className = "belgorod-marker";
+  el.dataset.buildingId = opts.id;
+  el.title = opts.name || "Здание с фото";
+  el.setAttribute(
+    "aria-label",
+    opts.name
+      ? `${opts.name}, ${opts.photoCount} фото`
+      : `${opts.photoCount} фото`,
+  );
+  setMarkerSelected(el, opts.selected);
+
+  const img = document.createElement("img");
+  img.src = opts.coverUrl;
+  img.alt = "";
+  img.draggable = false;
+  el.appendChild(img);
+
+  el.addEventListener("click", (ev) => {
+    ev.stopPropagation();
+    opts.onClick(opts.id);
+  });
+  return el;
+}
+
 export function MapView() {
   const mapContainer = useRef<HTMLDivElement>(null);
   const mapRef = useRef<Map | null>(null);
-  const markersRef = useRef<maplibregl.Marker[]>([]);
+  const markersRef = useRef<MarkerEntry[]>([]);
+  const selectedIdRef = useRef<string | null>(null);
   const { data: session } = useSession();
   const isTeam = Boolean((session?.user as { isTeam?: boolean })?.isTeam);
 
@@ -25,10 +72,16 @@ export function MapView() {
   const [ready, setReady] = useState(false);
   const [status, setStatus] = useState("Загрузка карты…");
 
+  selectedIdRef.current = selectedId;
+
   const clearMarkers = () => {
-    markersRef.current.forEach((m) => m.remove());
+    markersRef.current.forEach((m) => m.marker.remove());
     markersRef.current = [];
   };
+
+  const selectBuilding = useCallback((id: string) => {
+    setSelectedId(id);
+  }, []);
 
   const loadBuildings = useCallback(async () => {
     const map = mapRef.current;
@@ -64,7 +117,6 @@ export function MapView() {
         data: fc,
         promoteId: "id",
       });
-      // High-contrast fill so footprints read on OSM beige buildings
       map.addLayer({
         id: "buildings-fill",
         type: "fill",
@@ -96,7 +148,7 @@ export function MapView() {
       const openBuilding = (e: MapLayerMouseEvent) => {
         const f = e.features?.[0];
         const id = (f?.properties as { id?: string } | undefined)?.id;
-        if (id) setSelectedId(id);
+        if (id) selectBuilding(id);
       };
       map.on("click", "buildings-fill", openBuilding);
       map.on("click", "buildings-outline", openBuilding);
@@ -111,6 +163,7 @@ export function MapView() {
     }
 
     clearMarkers();
+    const currentSelected = selectedIdRef.current;
     for (const feature of fc.features ?? []) {
       const props = feature.properties as {
         id: string;
@@ -118,26 +171,31 @@ export function MapView() {
         centroidLng: number;
         centroidLat: number;
         name?: string;
+        coverUrl?: string | null;
       };
-      if (!props.photoCount || props.photoCount < 1) continue;
-      // DOM twin of kit `Marker` (React can't mount into MapLibre marker el)
-      const el = document.createElement("button");
-      el.type = "button";
-      el.className = "belgorod-marker";
-      el.title = props.name || "Здание с фото";
-      el.setAttribute("aria-label", `${props.photoCount} фото`);
-      el.textContent = String(props.photoCount);
-      el.addEventListener("click", (ev) => {
-        ev.stopPropagation();
-        setSelectedId(props.id);
+      if (!props.photoCount || props.photoCount < 1 || !props.coverUrl) continue;
+      const el = createPhotoMarkerEl({
+        id: props.id,
+        name: props.name,
+        coverUrl: props.coverUrl,
+        photoCount: props.photoCount,
+        selected: props.id === currentSelected,
+        onClick: selectBuilding,
       });
       const marker = new maplibregl.Marker({ element: el })
         .setLngLat([props.centroidLng, props.centroidLat])
         .addTo(map);
-      markersRef.current.push(marker);
+      markersRef.current.push({ id: props.id, marker, el });
     }
     setStatus(`${fc.features?.length ?? 0} зданий`);
-  }, [selectedTags]);
+  }, [selectedTags, selectBuilding]);
+
+  // Sync selected ring without reloading GeoJSON
+  useEffect(() => {
+    for (const entry of markersRef.current) {
+      setMarkerSelected(entry.el, entry.id === selectedId);
+    }
+  }, [selectedId]);
 
   useEffect(() => {
     void fetch("/api/tags")
@@ -194,7 +252,6 @@ export function MapView() {
 
   return (
     <div className="relative h-[100dvh] w-full overflow-hidden bg-[#1a1610]">
-      {/* Wrapper keeps absolute fill; MapLibre sets position:relative on the canvas host */}
       <div className="absolute inset-0">
         <div ref={mapContainer} className="h-full w-full" />
       </div>
@@ -224,26 +281,40 @@ export function MapView() {
       )}
 
       <style jsx global>{`
-        /* Matches src/components/ui/Marker.tsx (Figma 24:981) */
+        /* Photo thumbnail markers — Figma Guest Map 33:3144 */
         .belgorod-marker {
-          width: 36px;
-          height: 36px;
-          border-radius: 9999px;
+          width: 48px;
+          height: 48px;
+          padding: 0;
           border: none;
-          background: #100f0e;
-          color: #fff;
-          font-family: var(--font-bbkv, "BBKV Sans", sans-serif);
-          font-size: 14px;
-          font-weight: 500;
+          border-radius: 9999px;
+          overflow: hidden;
+          background: #dbdbdb;
+          cursor: pointer;
+          box-shadow: var(--shadow-popup);
+          outline: 2px solid #fff;
+          outline-offset: 0;
           display: inline-flex;
           align-items: center;
           justify-content: center;
-          box-shadow: var(--shadow-popup);
-          cursor: pointer;
-          padding: 0;
+          transition: transform 0.12s ease, outline-color 0.12s ease,
+            box-shadow 0.12s ease;
+        }
+        .belgorod-marker img {
+          width: 100%;
+          height: 100%;
+          object-fit: cover;
+          pointer-events: none;
         }
         .belgorod-marker:hover {
           transform: scale(1.08);
+        }
+        .belgorod-marker.is-selected {
+          outline: 3px solid #1b71f2;
+          box-shadow:
+            var(--shadow-popup),
+            0 0 0 4px rgba(27, 113, 242, 0.35);
+          z-index: 2;
         }
         .maplibregl-ctrl-attrib {
           font-size: 10px;
