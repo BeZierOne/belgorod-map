@@ -2,12 +2,23 @@
 @tailwind components;
 @tailwind utilities;
 
+@font-face {
+  font-family: "BBKV Sans";
+  src:
+    url("/fonts/BBKV-Sans-VF.woff2") format("woff2"),
+    url("/fonts/BBKV-Sans-VF.ttf") format("truetype");
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+
 :root {
   --bg: #1a1610;
   --paper: #f7f1e6;
   --ink: #2c2416;
   --accent: #8b4513;
   --muted: #5c4f3a;
+  --bbkv: "BBKV Sans", "Source Serif 4", sans-serif;
 }
 
 html,
@@ -20,6 +31,11 @@ body {
 
 body {
   font-family: "Source Serif 4", "Noto Serif", Georgia, "Times New Roman", serif;
+}
+
+.font-bbkv {
+  font-family: var(--bbkv);
+  font-synthesis: none;
 }
 
 button,

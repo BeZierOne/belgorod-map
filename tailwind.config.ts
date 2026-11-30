@@ -12,6 +12,9 @@ export default {
         background: "var(--background)",
         foreground: "var(--foreground)",
       },
+      fontFamily: {
+        bbkv: ['"BBKV Sans"', "sans-serif"],
+      },
     },
   },
   plugins: [],

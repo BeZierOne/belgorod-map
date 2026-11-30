@@ -8,7 +8,13 @@ export const dynamic = "force-dynamic";
 
 export async function GET(req: Request) {
   const { searchParams } = new URL(req.url);
-  const tag = searchParams.get("tag");
+  const tagsParam = searchParams.get("tags") ?? searchParams.get("tag");
+  const tagSlugs = tagsParam
+    ? tagsParam
+        .split(",")
+        .map((s) => s.trim())
+        .filter(Boolean)
+    : [];
 
   const session = await getSession();
   const isTeam = isTeamEmail(session?.user?.email);
@@ -21,8 +27,8 @@ export async function GET(req: Request) {
       photos: {
         where: {
           ...(visibilityFilter ?? {}),
-          ...(tag
-            ? { tags: { some: { tag: { slug: tag } } } }
+          ...(tagSlugs.length > 0
+            ? { tags: { some: { tag: { slug: { in: tagSlugs } } } } }
             : {}),
         },
         select: { id: true },
@@ -30,10 +36,11 @@ export async function GET(req: Request) {
     },
   });
 
-  // When filtering by tag, only buildings that have matching photos
-  const filtered = tag
-    ? buildings.filter((b) => b.photos.length > 0)
-    : buildings;
+  // When filtering by tag(s), only buildings that have matching photos (OR)
+  const filtered =
+    tagSlugs.length > 0
+      ? buildings.filter((b) => b.photos.length > 0)
+      : buildings;
 
   const fc = buildingsToFeatureCollection(
     filtered.map((b) => ({
