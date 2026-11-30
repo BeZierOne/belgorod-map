@@ -35,10 +35,18 @@
 .chip-scroller {
   scrollbar-width: none;
   -ms-overflow-style: none;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
 }
 
 .chip-scroller::-webkit-scrollbar {
   display: none;
+}
+
+.chip-scroller.is-dragging,
+.chip-scroller.is-dragging button {
+  cursor: grabbing;
 }
 
 html,

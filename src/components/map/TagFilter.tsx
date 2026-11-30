@@ -4,6 +4,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 type Tag = { id: string; slug: string; nameRu: string };
 
+const DRAG_THRESHOLD_PX = 5;
+
 export function TagFilter({
   tags,
   selected,
@@ -15,6 +17,14 @@ export function TagFilter({
 }) {
   const noneSelected = selected.length === 0;
   const scrollerRef = useRef<HTMLDivElement>(null);
+  const dragRef = useRef({
+    active: false,
+    moved: false,
+    suppressClick: false,
+    startX: 0,
+    startScroll: 0,
+  });
+  const [dragging, setDragging] = useState(false);
   const [showLeftFade, setShowLeftFade] = useState(false);
   const [showRightFade, setShowRightFade] = useState(false);
 
@@ -43,6 +53,62 @@ export function TagFilter({
     };
   }, [updateFades, tags]);
 
+  const onPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (e.pointerType === "mouse" && e.button !== 0) return;
+    const el = scrollerRef.current;
+    if (!el) return;
+    // Fresh gesture — don't inherit a stale suppress from a prior drag
+    dragRef.current = {
+      active: true,
+      moved: false,
+      suppressClick: false,
+      startX: e.clientX,
+      startScroll: el.scrollLeft,
+    };
+    el.setPointerCapture(e.pointerId);
+    setDragging(true);
+  };
+
+  const onPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    const drag = dragRef.current;
+    const el = scrollerRef.current;
+    if (!drag.active || !el) return;
+    const dx = e.clientX - drag.startX;
+    if (!drag.moved && Math.abs(dx) >= DRAG_THRESHOLD_PX) {
+      drag.moved = true;
+    }
+    if (drag.moved) {
+      el.scrollLeft = drag.startScroll - dx;
+      updateFades();
+    }
+  };
+
+  const endDrag = (e: React.PointerEvent<HTMLDivElement>) => {
+    const el = scrollerRef.current;
+    if (el?.hasPointerCapture(e.pointerId)) {
+      el.releasePointerCapture(e.pointerId);
+    }
+    const drag = dragRef.current;
+    if (drag.moved) {
+      // Swallow only the click that belongs to this drag gesture
+      drag.suppressClick = true;
+    }
+    drag.active = false;
+    drag.moved = false;
+    setDragging(false);
+  };
+
+  /** Block the synthetic click that follows a drag so chips don't toggle. */
+  const onClickCapture = (e: React.MouseEvent<HTMLDivElement>) => {
+    if (dragRef.current.suppressClick) {
+      e.preventDefault();
+      e.stopPropagation();
+      dragRef.current.suppressClick = false;
+    }
+  };
+
+  const clearAll = () => onChange([]);
+
   const toggleTag = (slug: string) => {
     if (selected.includes(slug)) {
       onChange(selected.filter((s) => s !== slug));
@@ -57,11 +123,18 @@ export function TagFilter({
       <div className="relative overflow-hidden">
         <div
           ref={scrollerRef}
-          className="chip-scroller flex items-center overflow-x-auto"
+          className={`chip-scroller flex cursor-grab items-center overflow-x-auto active:cursor-grabbing ${
+            dragging ? "is-dragging cursor-grabbing" : ""
+          }`}
+          onPointerDown={onPointerDown}
+          onPointerMove={onPointerMove}
+          onPointerUp={endDrag}
+          onPointerCancel={endDrag}
+          onClickCapture={onClickCapture}
         >
           <button
             type="button"
-            onClick={() => onChange([])}
+            onClick={clearAll}
             className={`shrink-0 rounded-lg px-3 pb-[7px] pt-[5px] font-bbkv text-sm font-medium leading-normal ${
               noneSelected
                 ? "bg-[#100f0e] text-white"
