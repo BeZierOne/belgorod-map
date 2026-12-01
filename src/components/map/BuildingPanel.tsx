@@ -611,6 +611,12 @@ export function BuildingPanel({
                       <div className="font-bbkv w-full text-[24px] font-bold leading-normal text-[#100f0e]">
                         {title}
                       </div>
+                      {!cover && (
+                        <p className="font-bbkv mt-2 text-[16px] leading-normal text-[#73767d]">
+                          Архивных фото пока нет — можно открыть любой контур и
+                          дополнить здание.
+                        </p>
+                      )}
                     </div>
                     <CloseButton onClick={requestClose} />
                   </div>
@@ -624,7 +630,7 @@ export function BuildingPanel({
                       size="L"
                       onClick={openEdit}
                     >
-                      {cover ? "Изменить" : "Дополнить"}
+                      {cover ? "Изменить" : "Добавить фото"}
                     </Button>
                   ) : (
                     <Button

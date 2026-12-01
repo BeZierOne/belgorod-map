@@ -2,7 +2,7 @@
 
 import dynamic from "next/dynamic";
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { Map, GeoJSONSource, MapLayerMouseEvent } from "maplibre-gl";
+import type { Map, GeoJSONSource } from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 import { ensureMapLibreWorker, maplibregl } from "@/lib/maplibre-setup";
 import {
@@ -21,11 +21,17 @@ import {
   resolveMapStyle,
   stylesEqual,
 } from "@/lib/map-style-cache";
-import { fetchBuildingsFeatureCollection } from "@/lib/buildings-api";
+import {
+  fetchBuildingsFeatureCollection,
+  resolveBuildingAt,
+} from "@/lib/buildings-api";
 import { TagFilter } from "./TagFilter";
 import { MapHeader } from "./MapHeader";
 import { SiteLoadOverlay } from "./SiteLoadOverlay";
 import { useSession } from "next-auth/react";
+
+/** Layers that may carry a building under the cursor (3D basemap + DB overlay). */
+const BUILDING_HIT_LAYERS = ["buildings-fill", "buildings-outline", "building"] as const;
 
 /** Heavy panel — keep it out of the first JS work that delays Map(). */
 const BuildingPanel = dynamic(
@@ -186,52 +192,100 @@ export function MapView({ onMapReady }: MapViewProps = {}) {
         data: fc,
         promoteId: "id",
       });
+      // Black extrusion only when a photo marker exists. Unmarked stay default
+      // basemap gray; clicks use basemap `building` + resolve API.
       map.addLayer({
         id: "buildings-fill",
-        type: "fill",
+        type: "fill-extrusion",
         source: "buildings",
+        filter: [">", ["to-number", ["get", "photoCount"]], 0],
         paint: {
-          "fill-color": "#c45c26",
-          "fill-opacity": 0.55,
-          "fill-outline-color": "#5c1a00",
-        },
-      });
-      map.addLayer({
-        id: "buildings-outline",
-        type: "line",
-        source: "buildings",
-        paint: {
-          "line-color": "#3b1408",
-          "line-width": [
+          "fill-extrusion-color": "#100f0e",
+          "fill-extrusion-height": [
             "interpolate",
             ["linear"],
             ["zoom"],
             13,
-            0.8,
+            0,
+            14.5,
+            10,
             16,
-            2.2,
+            18,
           ],
-          "line-opacity": 0.95,
+          "fill-extrusion-opacity": 0.92,
+          "fill-extrusion-vertical-gradient": true,
         },
       });
-      if (!clickBoundRef.current) {
-        clickBoundRef.current = true;
-        const openBuilding = (e: MapLayerMouseEvent) => {
-          const f = e.features?.[0];
-          const id = (f?.properties as { id?: string } | undefined)?.id;
-          if (id) selectBuilding(id);
-        };
-        map.on("click", "buildings-fill", openBuilding);
-        map.on("click", "buildings-outline", openBuilding);
-        for (const layerId of ["buildings-fill", "buildings-outline"]) {
-          map.on("mouseenter", layerId, () => {
-            map.getCanvas().style.cursor = "pointer";
-          });
-          map.on("mouseleave", layerId, () => {
-            map.getCanvas().style.cursor = "";
-          });
+      // Outline kept for hit-layer list compatibility; hidden (marker paint is extrusion).
+      map.addLayer({
+        id: "buildings-outline",
+        type: "line",
+        source: "buildings",
+        filter: [">", ["to-number", ["get", "photoCount"]], 0],
+        layout: { visibility: "none" },
+        paint: {
+          "line-color": "#000000",
+          "line-width": 1,
+          "line-opacity": 0,
+        },
+      });
+    },
+    [],
+  );
+
+  /** Any OSM footprint (basemap extrusion or DB highlight) opens the building card. */
+  const bindBuildingInteraction = useCallback(
+    (map: Map) => {
+      if (clickBoundRef.current) return;
+      clickBoundRef.current = true;
+
+      const existingHitLayers = () =>
+        BUILDING_HIT_LAYERS.filter((id) => Boolean(map.getLayer(id)));
+
+      map.on("click", (e) => {
+        const layers = existingHitLayers();
+        if (layers.length === 0) return;
+        const hits = map.queryRenderedFeatures(e.point, { layers: [...layers] });
+        if (!hits.length) return;
+
+        void (async () => {
+          const dbHit = hits.find(
+            (f) =>
+              f.source === "buildings" &&
+              typeof (f.properties as { id?: string } | null)?.id === "string",
+          );
+          if (dbHit) {
+            selectBuilding(String((dbHit.properties as { id: string }).id));
+            return;
+          }
+
+          const baseHit = hits.find(
+            (f) => f.sourceLayer === "building" || f.layer?.id === "building",
+          );
+          const geom = (baseHit?.geometry ?? null) as GeoJSON.Geometry | null;
+          try {
+            const { id, created } = await resolveBuildingAt({
+              lng: e.lngLat.lng,
+              lat: e.lngLat.lat,
+              geometry: geom,
+            });
+            selectBuilding(id);
+            if (created) fullCityLoadedRef.current = false;
+          } catch {
+            setStatus("Не удалось открыть здание");
+          }
+        })();
+      });
+
+      map.on("mousemove", (e) => {
+        const layers = existingHitLayers();
+        if (layers.length === 0) {
+          map.getCanvas().style.cursor = "";
+          return;
         }
-      }
+        const hits = map.queryRenderedFeatures(e.point, { layers: [...layers] });
+        map.getCanvas().style.cursor = hits.length ? "pointer" : "";
+      });
     },
     [selectBuilding],
   );
@@ -382,7 +436,7 @@ export function MapView({ onMapReady }: MapViewProps = {}) {
       cacheMapStyle(styleJson);
       if (stylesEqual(bootStyleRef.current, styleJson)) return;
       bootStyleRef.current = styleJson;
-      clickBoundRef.current = false;
+      // Keep map-level click/mousemove handlers; only GeoJSON overlay must rebuild.
       fullCityLoadedRef.current = false;
       map.once("style.load", () => {
         setReady(true);
@@ -470,6 +524,7 @@ export function MapView({ onMapReady }: MapViewProps = {}) {
 
       // Controls / secondary fetches only after tiles have won the first race.
       map.addControl(new maplibregl.NavigationControl(), "bottom-right");
+      bindBuildingInteraction(map);
       setReady(true);
       onMapReadyRef.current?.(map);
 
@@ -486,8 +541,9 @@ export function MapView({ onMapReady }: MapViewProps = {}) {
       clearMarkers();
       mapRef.current?.remove();
       mapRef.current = null;
+      clickBoundRef.current = false;
     };
-  }, [clearMarkers]);
+  }, [clearMarkers, bindBuildingInteraction]);
 
   // After map load: viewport buildings first, then full city + markers + style refresh.
   useEffect(() => {
