@@ -25,13 +25,25 @@ import {
   fetchBuildingsFeatureCollection,
   resolveBuildingAt,
 } from "@/lib/buildings-api";
+import {
+  contiguousFootprintUnderPoint,
+  explodeBuildingPolygons,
+  inflatePolygon,
+  preferBasemapFootprint,
+  type BuildingGeom,
+} from "@/lib/geo";
 import { TagFilter } from "./TagFilter";
 import { MapHeader } from "./MapHeader";
 import { SiteLoadOverlay } from "./SiteLoadOverlay";
 import { useSession } from "next-auth/react";
 
 /** Layers that may carry a building under the cursor (3D basemap + DB overlay). */
-const BUILDING_HIT_LAYERS = ["buildings-fill", "buildings-outline", "building"] as const;
+const BUILDING_HIT_LAYERS = [
+  "buildings-fill",
+  "buildings-outline",
+  "building",
+  "building-ground",
+] as const;
 
 /** Heavy panel — keep it out of the first JS work that delays Map(). */
 const BuildingPanel = dynamic(
@@ -180,15 +192,282 @@ export function MapView({ onMapReady }: MapViewProps = {}) {
     setSelectedId(id);
   }, []);
 
+  /** Last buildings FeatureCollection — re-aligned when vector tiles finish loading. */
+  const buildingsFcRef = useRef<GeoJSON.FeatureCollection | null>(null);
+  /** Avoid re-entry loops while waiting for OpenMapTiles building features. */
+  const basemapAlignRetryRef = useRef(false);
+
+  /**
+   * Force every transportation line/fill under the building stack, then park
+   * building fills/extrusions just below place/road name symbols.
+   */
+  const stackBuildingsAboveRoads = useCallback((map: Map) => {
+    const style = map.getStyle();
+    const layers = style?.layers ?? [];
+    const roadIds = layers
+      .filter((l) => {
+        if (l.type !== "line" && l.type !== "fill") return false;
+        if (l.id.includes("name") || l.id.includes("label")) return false;
+        if (l.id.startsWith("building")) return false;
+        if (l.id.startsWith("roads-clipped")) return false;
+        return (
+          l.id.includes("highway") ||
+          l.id.includes("road") ||
+          l.id.includes("railway") ||
+          l.id.includes("tunnel") ||
+          l.id.includes("bridge")
+        );
+      })
+      .map((l) => l.id);
+
+    // Street-name symbols stay UNDER buildings (style v8); only place labels above.
+    const labelBefore =
+      (map.getLayer("label_other") && "label_other") ||
+      (map.getLayer("water_name_line_label") && "water_name_line_label") ||
+      undefined;
+
+    try {
+      // Building stack first (top of roads).
+      if (map.getLayer("building-road-mask")) {
+        map.moveLayer("building-road-mask", labelBefore);
+      }
+      if (map.getLayer("building-ground")) {
+        map.moveLayer("building-ground", labelBefore);
+      }
+      if (map.getLayer("building")) {
+        map.moveLayer("building", labelBefore);
+      }
+      const roadBefore =
+        (map.getLayer("building-road-mask") && "building-road-mask") ||
+        (map.getLayer("building-ground") && "building-ground") ||
+        (map.getLayer("building") && "building") ||
+        labelBefore;
+      for (const id of roadIds) {
+        if (!map.getLayer(id) || !roadBefore) continue;
+        map.moveLayer(id, roadBefore);
+      }
+    } catch {
+      /* best-effort */
+    }
+  }, []);
+
+  /**
+   * Extra low fill-extrusion over every footprint so pitched highway strokes
+   * are depth-occluded (2D fills do not join the 3D depth buffer).
+   */
+  const ensureRoadMask = useCallback(
+    (map: Map) => {
+      let buildingGeoms: unknown[] = [];
+      try {
+        buildingGeoms = map
+          .querySourceFeatures("openmaptiles", { sourceLayer: "building" })
+          .map((f) => f.geometry);
+      } catch {
+        return;
+      }
+      const parts = explodeBuildingPolygons(buildingGeoms);
+      if (parts.length === 0) return;
+
+      const maskFc: GeoJSON.FeatureCollection = {
+        type: "FeatureCollection",
+        features: parts.map((geometry, i) => ({
+          type: "Feature",
+          id: `m${i}`,
+          properties: {},
+          geometry,
+        })),
+      };
+      const maskSrc = map.getSource("building-road-mask") as
+        | GeoJSONSource
+        | undefined;
+      if (maskSrc) {
+        maskSrc.setData(maskFc);
+      } else {
+        map.addSource("building-road-mask", {
+          type: "geojson",
+          data: maskFc,
+        });
+        map.addLayer(
+          {
+            id: "building-road-mask",
+            type: "fill-extrusion",
+            source: "building-road-mask",
+            paint: {
+              "fill-extrusion-color": "#ebe8e1",
+              "fill-extrusion-height": 1.5,
+              "fill-extrusion-base": 0,
+              "fill-extrusion-opacity": 1,
+              "fill-extrusion-vertical-gradient": false,
+            },
+          },
+          map.getLayer("building-ground")
+            ? "building-ground"
+            : map.getLayer("building")
+              ? "building"
+              : undefined,
+        );
+      }
+
+      // Ensure stock highways stay visible (earlier clip experiments hid them).
+      const style = map.getStyle();
+      for (const l of style?.layers ?? []) {
+        if (l.type !== "line") continue;
+        if (l.id.startsWith("roads-clipped")) {
+          try {
+            map.setLayoutProperty(l.id, "visibility", "none");
+          } catch {
+            /* ignore */
+          }
+          continue;
+        }
+        if (
+          l.id.includes("highway") ||
+          l.id.includes("road_pier") ||
+          l.id.includes("tunnel")
+        ) {
+          try {
+            map.setLayoutProperty(l.id, "visibility", "visible");
+          } catch {
+            /* ignore */
+          }
+        }
+      }
+
+      stackBuildingsAboveRoads(map);
+    },
+    [stackBuildingsAboveRoads],
+  );
+
+  /**
+   * Expand each marked DB footprint to the contiguous basemap building under
+   * the pin (flood-fill touching OSM/OMT parts — full visual footprint).
+   */
+  const alignMarkedFootprints = useCallback(
+    (map: Map, fc: GeoJSON.FeatureCollection): GeoJSON.FeatureCollection => {
+      let basemapGeoms: unknown[] = [];
+      try {
+        basemapGeoms = map
+          .querySourceFeatures("openmaptiles", { sourceLayer: "building" })
+          .map((f) => f.geometry);
+      } catch {
+        /* empty until tiles load */
+      }
+      // Include every DB footprint so contiguous neighbors (even unmarked) join.
+      const dbGeoms = fc.features.map((f) => f.geometry as unknown);
+      const poolGeoms = [...basemapGeoms, ...dbGeoms];
+
+      const features = fc.features.map((feature) => {
+        const props = (feature.properties ?? {}) as {
+          hasMarker?: boolean;
+          photoCount?: number;
+          centroidLng?: number;
+          centroidLat?: number;
+        };
+        const marked =
+          props.hasMarker === true ||
+          (typeof props.photoCount === "number" && props.photoCount > 0);
+        if (!marked) return feature;
+
+        const lng = props.centroidLng;
+        const lat = props.centroidLat;
+        if (
+          typeof lng !== "number" ||
+          typeof lat !== "number" ||
+          !Number.isFinite(lng) ||
+          !Number.isFinite(lat)
+        ) {
+          return feature;
+        }
+
+        let footprint: BuildingGeom | null = contiguousFootprintUnderPoint(
+          lng,
+          lat,
+          poolGeoms,
+        );
+
+        // Enrich with any rendered hit under the pin (tile may lag source query).
+        if (!footprint) {
+          try {
+            const screen = map.project([lng, lat]);
+            const hits = map.queryRenderedFeatures([screen.x, screen.y], {
+              layers: ["building", "building-ground", "building-road-mask"],
+            });
+            footprint = contiguousFootprintUnderPoint(lng, lat, [
+              ...hits.map((h) => h.geometry as unknown),
+              ...poolGeoms,
+            ]);
+          } catch {
+            /* ignore */
+          }
+        }
+
+        if (!footprint) {
+          return preferBasemapFootprint(feature, poolGeoms);
+        }
+
+        let height: number | undefined;
+        try {
+          const screen = map.project([lng, lat]);
+          const hits = map.queryRenderedFeatures([screen.x, screen.y], {
+            layers: ["building", "building-ground"],
+          });
+          for (const hit of hits) {
+            const h = (hit.properties as { render_height?: number } | null)
+              ?.render_height;
+            if (typeof h === "number" && Number.isFinite(h)) {
+              height = h;
+              break;
+            }
+          }
+        } catch {
+          /* ignore */
+        }
+
+        const nextProps = { ...(feature.properties ?? {}) };
+        if (height != null) {
+          (nextProps as { render_height?: number }).render_height = height;
+        }
+
+        const geom: BuildingGeom =
+          footprint.type === "Polygon"
+            ? inflatePolygon(footprint, 1.4)
+            : {
+                type: "MultiPolygon",
+                coordinates: footprint.coordinates.map((poly) => {
+                  const inflated = inflatePolygon(
+                    { type: "Polygon", coordinates: poly },
+                    1.4,
+                  );
+                  return inflated.coordinates;
+                }),
+              };
+
+        return {
+          ...feature,
+          geometry: geom,
+          properties: nextProps,
+        };
+      });
+
+      return { type: "FeatureCollection", features };
+    },
+    [],
+  );
+
   const ensureBuildingsLayers = useCallback(
     (map: Map, fc: GeoJSON.FeatureCollection) => {
+      buildingsFcRef.current = fc;
+      ensureRoadMask(map);
+      stackBuildingsAboveRoads(map);
+      const aligned = alignMarkedFootprints(map, fc);
+
       const source = map.getSource("buildings") as GeoJSONSource | undefined;
       if (source) {
-        source.setData(fc);
+        source.setData(aligned);
       } else {
         map.addSource("buildings", {
           type: "geojson",
-          data: fc,
+          data: aligned,
           promoteId: "id",
         });
       }
@@ -200,41 +479,49 @@ export function MapView({ onMapReady }: MapViewProps = {}) {
         ["==", ["get", "hasMarker"], true],
         [">", ["to-number", ["coalesce", ["get", "photoCount"], 0]], 0],
       ];
-      const markedPaint = {
+      // Slightly taller than the basemap extrusion so coplanar roofs don't
+      // z-fight (gray patches peeking through solid black).
+      const markedHeight: maplibregl.DataDrivenPropertyValueSpecification<number> =
+        [
+          "+",
+          ["coalesce", ["to-number", ["get", "render_height"]], 22],
+          3,
+        ];
+      const markedPaint: maplibregl.FillExtrusionLayerSpecification["paint"] = {
         "fill-extrusion-color": "#000000",
-        "fill-extrusion-height": 22,
+        "fill-extrusion-height": markedHeight,
         "fill-extrusion-base": 0,
         "fill-extrusion-opacity": 1,
         // Gradient washes roofs toward gray — keep solid black.
         "fill-extrusion-vertical-gradient": false,
-      } as const;
+      };
 
       if (map.getLayer("buildings-fill")) {
         map.setFilter("buildings-fill", markedFilter);
         map.setPaintProperty(
           "buildings-fill",
           "fill-extrusion-color",
-          markedPaint["fill-extrusion-color"],
+          markedPaint["fill-extrusion-color"]!,
         );
         map.setPaintProperty(
           "buildings-fill",
           "fill-extrusion-height",
-          markedPaint["fill-extrusion-height"],
+          markedPaint["fill-extrusion-height"]!,
         );
         map.setPaintProperty(
           "buildings-fill",
           "fill-extrusion-base",
-          markedPaint["fill-extrusion-base"],
+          markedPaint["fill-extrusion-base"]!,
         );
         map.setPaintProperty(
           "buildings-fill",
           "fill-extrusion-opacity",
-          markedPaint["fill-extrusion-opacity"],
+          markedPaint["fill-extrusion-opacity"]!,
         );
         map.setPaintProperty(
           "buildings-fill",
           "fill-extrusion-vertical-gradient",
-          markedPaint["fill-extrusion-vertical-gradient"],
+          markedPaint["fill-extrusion-vertical-gradient"]!,
         );
       } else {
         map.addLayer({
@@ -242,7 +529,7 @@ export function MapView({ onMapReady }: MapViewProps = {}) {
           type: "fill-extrusion",
           source: "buildings",
           filter: markedFilter,
-          paint: { ...markedPaint },
+          paint: markedPaint,
         });
       }
 
@@ -264,15 +551,48 @@ export function MapView({ onMapReady }: MapViewProps = {}) {
         map.setFilter("buildings-outline", markedFilter);
       }
 
-      // Above basemap extrusions / labels so black reads clearly under the pin.
+      // Sit above basemap buildings, under road/place labels when present.
       try {
-        map.moveLayer("buildings-fill");
-        if (map.getLayer("buildings-outline")) map.moveLayer("buildings-outline");
+        if (map.getLayer("label_other")) {
+          map.moveLayer("buildings-fill", "label_other");
+          if (map.getLayer("buildings-outline")) {
+            map.moveLayer("buildings-outline", "label_other");
+          }
+        } else {
+          map.moveLayer("buildings-fill");
+          if (map.getLayer("buildings-outline")) {
+            map.moveLayer("buildings-outline");
+          }
+        }
       } catch {
         /* layer order best-effort */
       }
+
+      // First pass often runs before vector buildings are in the source cache.
+      const hasMarked = aligned.features.some((f) => {
+        const p = f.properties as {
+          hasMarker?: boolean;
+          photoCount?: number;
+        } | null;
+        return (
+          p?.hasMarker === true ||
+          (typeof p?.photoCount === "number" && p.photoCount > 0)
+        );
+      });
+      if (hasMarked && !basemapAlignRetryRef.current) {
+        basemapAlignRetryRef.current = true;
+        map.once("idle", () => {
+          ensureRoadMask(map);
+          stackBuildingsAboveRoads(map);
+          const latest = buildingsFcRef.current;
+          if (!latest) return;
+          const realigned = alignMarkedFootprints(map, latest);
+          const src = map.getSource("buildings") as GeoJSONSource | undefined;
+          src?.setData(realigned);
+        });
+      }
     },
-    [],
+    [alignMarkedFootprints, ensureRoadMask, stackBuildingsAboveRoads],
   );
 
   /** Any OSM footprint (basemap extrusion or DB highlight) opens the building card. */
