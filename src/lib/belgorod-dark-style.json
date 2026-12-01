@@ -2,12 +2,13 @@
   "version": 8,
   "name": "Белгород — тёмная чистая",
   "metadata": {
-    "belgorod:styleVersion": 2,
+    "belgorod:styleVersion": 3,
     "belgorod:theme": "dark-clean",
     "maplibre:copyright": "Derived from OpenFreeMap Positron (dark); data © OpenStreetMap, © OpenMapTiles",
     "belgorod:buildings": "fill-extrusion",
-    "belgorod:roads": "cool-gray-on-charcoal",
-    "belgorod:palette": "crisp-cool-charcoal-v2"
+    "belgorod:roads": "indigo-readable-on-near-black",
+    "belgorod:palette": "ekb-inspired-cool-urban-v3",
+    "belgorod:reference": "https://map.ekaterinburg.city/style.json"
   },
   "sources": {
     "openmaptiles": {
@@ -22,7 +23,7 @@
       "id": "background",
       "type": "background",
       "paint": {
-        "background-color": "#121417"
+        "background-color": "#010508"
       }
     },
     {
@@ -43,7 +44,7 @@
         false
       ],
       "paint": {
-        "fill-color": "#181b1f"
+        "fill-color": "#001e0a"
       }
     },
     {
@@ -76,7 +77,7 @@
       ],
       "paint": {
         "fill-antialias": true,
-        "fill-color": "#1a222c"
+        "fill-color": "#083245"
       }
     },
     {
@@ -189,8 +190,8 @@
         ]
       ],
       "paint": {
-        "fill-color": "#16181c",
-        "fill-opacity": 0.55
+        "fill-color": "#010508",
+        "fill-opacity": 0.4
       }
     },
     {
@@ -223,8 +224,8 @@
         ]
       ],
       "paint": {
-        "fill-color": "#171a1e",
-        "fill-opacity": 0.5
+        "fill-color": "#001e0a",
+        "fill-opacity": 0.7
       }
     },
     {
@@ -245,7 +246,7 @@
         false
       ],
       "paint": {
-        "line-color": "#2a323c",
+        "line-color": "#083245",
         "line-width": [
           "interpolate",
           [
@@ -283,11 +284,9 @@
             10
           ],
           0,
-          "#2b2f36",
-          20,
-          "#343941",
-          45,
-          "#3f4650"
+          "#0e2335",
+          40,
+          "#1b354c"
         ],
         "fill-extrusion-height": [
           "interpolate",
@@ -387,7 +386,7 @@
         "line-join": "miter"
       },
       "paint": {
-        "line-color": "#4e5259",
+        "line-color": "#0a0c14",
         "line-opacity": 0.9,
         "line-width": [
           "interpolate",
@@ -452,7 +451,7 @@
         "line-join": "round"
       },
       "paint": {
-        "line-color": "#a7abb2",
+        "line-color": "#171930",
         "line-width": [
           "interpolate",
           [
@@ -500,7 +499,7 @@
       ],
       "paint": {
         "fill-antialias": true,
-        "fill-color": "#2a323c"
+        "fill-color": "#0e1620"
       }
     },
     {
@@ -540,7 +539,7 @@
         "line-join": "round"
       },
       "paint": {
-        "line-color": "#a7abb2",
+        "line-color": "#171930",
         "line-width": [
           "interpolate",
           [
@@ -591,7 +590,7 @@
         "line-join": "round"
       },
       "paint": {
-        "line-color": "#a7abb2",
+        "line-color": "#171930",
         "line-opacity": 0.9,
         "line-width": [
           "interpolate",
@@ -649,7 +648,7 @@
         "line-join": "round"
       },
       "paint": {
-        "line-color": "#a7abb2",
+        "line-color": "#171930",
         "line-opacity": 1,
         "line-width": [
           "interpolate",
@@ -708,7 +707,7 @@
         "line-join": "miter"
       },
       "paint": {
-        "line-color": "#4e5259",
+        "line-color": "#0a0c14",
         "line-dasharray": [
           12,
           0
@@ -771,7 +770,7 @@
         "line-join": "round"
       },
       "paint": {
-        "line-color": "#a7abb2",
+        "line-color": "#222640",
         "line-width": [
           "interpolate",
           [
@@ -830,7 +829,7 @@
         "line-join": "round"
       },
       "paint": {
-        "line-color": "#a7abb2",
+        "line-color": "#171930",
         "line-width": [
           "interpolate",
           [
@@ -898,7 +897,7 @@
         "line-join": "miter"
       },
       "paint": {
-        "line-color": "#4e5259",
+        "line-color": "#0a0c14",
         "line-dasharray": [
           2,
           0
@@ -972,7 +971,7 @@
         "line-join": "round"
       },
       "paint": {
-        "line-color": "#a7abb2",
+        "line-color": "#222640",
         "line-width": [
           "interpolate",
           [
@@ -1024,7 +1023,7 @@
         "line-join": "round"
       },
       "paint": {
-        "line-color": "#a7abb2",
+        "line-color": "#171930",
         "line-width": [
           "interpolate",
           [
@@ -1092,7 +1091,7 @@
         "line-join": "round"
       },
       "paint": {
-        "line-color": "#6b7078",
+        "line-color": "#1a1e35",
         "line-width": 1.2,
         "line-opacity": 1
       }
@@ -1145,7 +1144,7 @@
         "line-join": "round"
       },
       "paint": {
-        "line-color": "#6b7078",
+        "line-color": "#1a1e35",
         "line-dasharray": [
           3,
           3
@@ -1194,7 +1193,7 @@
         "line-join": "round"
       },
       "paint": {
-        "line-color": "#6b7078",
+        "line-color": "#1a1e35",
         "line-width": 1,
         "line-opacity": 1
       }
@@ -1236,7 +1235,7 @@
         "line-join": "round"
       },
       "paint": {
-        "line-color": "#6b7078",
+        "line-color": "#1a1e35",
         "line-dasharray": [
           3,
           3
@@ -1288,7 +1287,7 @@
         "line-join": "round"
       },
       "paint": {
-        "line-color": "#6b7078",
+        "line-color": "#1a1e35",
         "line-width": [
           "interpolate",
           [
@@ -1349,7 +1348,7 @@
         "line-join": "round"
       },
       "paint": {
-        "line-color": "#6b7078",
+        "line-color": "#1a1e35",
         "line-dasharray": [
           3,
           3
@@ -1416,7 +1415,7 @@
         "line-join": "miter"
       },
       "paint": {
-        "line-color": "#4e5259",
+        "line-color": "#0a0c14",
         "line-dasharray": [
           2,
           0
@@ -1485,7 +1484,7 @@
         "line-join": "round"
       },
       "paint": {
-        "line-color": "#a7abb2",
+        "line-color": "#222640",
         "line-width": [
           "interpolate",
           [
@@ -1707,8 +1706,8 @@
         "text-size": 14
       },
       "paint": {
-        "text-color": "#c8ccd3",
-        "text-halo-color": "#121417",
+        "text-color": "rgba(255,255,255,0.35)",
+        "text-halo-color": "rgba(0,0,0,0.85)",
         "text-halo-width": 1.2,
         "text-halo-blur": 0.4
       }
@@ -1775,8 +1774,8 @@
         "text-size": 14
       },
       "paint": {
-        "text-color": "#c8ccd3",
-        "text-halo-color": "#121417",
+        "text-color": "rgba(255,255,255,0.35)",
+        "text-halo-color": "rgba(0,0,0,0.85)",
         "text-halo-width": 1.2,
         "text-halo-blur": 0.4
       }
@@ -1856,10 +1855,10 @@
         ]
       },
       "paint": {
-        "text-color": "#c8ccd3",
+        "text-color": "rgba(255,255,255,0.35)",
         "text-halo-blur": 0.4,
         "text-halo-width": 1.1,
-        "text-halo-color": "#121417"
+        "text-halo-color": "rgba(0,0,0,0.85)"
       }
     },
     {
@@ -1923,10 +1922,10 @@
         ]
       },
       "paint": {
-        "text-color": "#c8ccd3",
+        "text-color": "rgba(255,255,255,0.35)",
         "text-halo-blur": 0.4,
         "text-halo-width": 1.2,
-        "text-halo-color": "#121417"
+        "text-halo-color": "rgba(0,0,0,0.85)"
       }
     },
     {
@@ -1991,9 +1990,9 @@
         "text-transform": "uppercase"
       },
       "paint": {
-        "text-color": "#c8ccd3",
+        "text-color": "rgba(255,255,255,0.35)",
         "text-halo-blur": 0.5,
-        "text-halo-color": "#121417",
+        "text-halo-color": "rgba(0,0,0,0.85)",
         "text-halo-width": 1.3
       }
     }
