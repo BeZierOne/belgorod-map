@@ -25,6 +25,7 @@ type MarkerEntry = {
   id: string;
   marker: maplibregl.Marker;
   el: HTMLButtonElement;
+  coverUrl: string;
 };
 
 function setMarkerSelected(el: HTMLButtonElement, selected: boolean) {
@@ -60,9 +61,14 @@ function createPhotoMarkerEl(opts: {
   face.setAttribute("aria-hidden", "true");
 
   const img = document.createElement("img");
-  img.src = opts.coverUrl;
   img.alt = "";
   img.draggable = false;
+  img.decoding = "async";
+  // Native lazy: off-viewport map pins skip the network until near view.
+  img.loading = "lazy";
+  img.width = 48;
+  img.height = 48;
+  img.src = opts.coverUrl;
   face.appendChild(img);
   el.appendChild(face);
 
@@ -202,7 +208,12 @@ export function MapView() {
       const marker = new maplibregl.Marker({ element: el })
         .setLngLat([props.centroidLng, props.centroidLat])
         .addTo(map);
-      markersRef.current.push({ id: props.id, marker, el });
+      markersRef.current.push({
+        id: props.id,
+        marker,
+        el,
+        coverUrl: props.coverUrl,
+      });
     }
     // Drop open card if tag filter removed that building from the map
     if (currentSelected && !visibleIds.has(currentSelected)) {
@@ -304,6 +315,10 @@ export function MapView() {
         <BuildingPanel
           buildingId={selectedId}
           tags={tags}
+          coverHint={
+            markersRef.current.find((m) => m.id === selectedId)?.coverUrl ??
+            null
+          }
           onClose={() => setSelectedId(null)}
           onChanged={() => void loadBuildings()}
         />

@@ -133,6 +133,8 @@ export default function CorrectionsPage() {
                 <img
                   src={item.attachmentUrl}
                   alt="Вложение"
+                  loading="lazy"
+                  decoding="async"
                   className="mt-2 max-h-40 rounded-[8px]"
                 />
               )}

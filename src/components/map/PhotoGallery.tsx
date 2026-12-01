@@ -54,25 +54,57 @@ export function PhotoGallery({
     if (!controlled) setInternal(0);
   }, [photos, controlled]);
 
+  const [loadedId, setLoadedId] = useState<string | null>(null);
+
+  // Light prefetch of adjacent slides (no new deps) so next/prev feel instant
+  // without loading every photo up front.
+  useEffect(() => {
+    if (count < 2) return;
+    const urls = new Set<string>();
+    const prev = photos[(current - 1 + count) % count]?.url;
+    const next = photos[(current + 1) % count]?.url;
+    if (prev) urls.add(prev);
+    if (next) urls.add(next);
+    for (const url of urls) {
+      const img = new window.Image();
+      img.decoding = "async";
+      img.src = url;
+    }
+  }, [photos, current, count]);
+
   if (count === 0) return null;
 
   const photo = photos[current] ?? photos[0];
   const multi = count > 1;
+  const imageReady = loadedId === photo.id;
 
   return (
     <div
       className={cn(
-        "group/gallery relative h-[259px] w-full shrink-0 overflow-hidden rounded-t-[12px]",
+        // Fixed Figma cover height — img is absolute so decode never changes layout.
+        "group/gallery relative h-[259px] w-full shrink-0 overflow-hidden rounded-t-[12px] bg-[#dbdbdb]",
         multi && "bg-[#100f0e]",
         className,
       )}
     >
+      {/* Active slide eager; non-active stay out of the DOM (lazy via prefetch only). */}
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img
         key={photo.id}
         src={photo.url}
         alt={photo.caption || alt}
-        className={cn("size-full object-cover", multi && "gallery-slide")}
+        width={500}
+        height={259}
+        loading="eager"
+        decoding="async"
+        fetchPriority="high"
+        onLoad={() => setLoadedId(photo.id)}
+        className={cn(
+          "absolute inset-0 size-full object-cover",
+          multi && "gallery-slide",
+          // Placeholder frame stays visible until decode; height never changes.
+          !imageReady && "opacity-0",
+        )}
       />
 
       {children}

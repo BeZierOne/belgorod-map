@@ -76,16 +76,22 @@ function formatMeta(data: BuildingDetail) {
   return coords;
 }
 
+/** Figma Guest Map cover height — keep loading skeleton + gallery in sync. */
+const COVER_H = 259;
+
 export function BuildingPanel({
   buildingId,
   tags,
   onClose,
   onChanged,
+  /** Known cover from map markers — reserves photo frame while detail loads. */
+  coverHint = null,
 }: {
   buildingId: string;
   tags: Tag[];
   onClose: () => void;
   onChanged: () => void;
+  coverHint?: string | null;
 }) {
   const { data: session } = useSession();
   const isTeam = Boolean((session?.user as { isTeam?: boolean })?.isTeam);
@@ -372,9 +378,53 @@ export function BuildingPanel({
         }
       >
         {loading && (
-          <div className="flex w-full items-center gap-2 px-6 py-8 text-sm text-[#515151]">
-            <Loader size={16} className="text-ink" />
-            <span className="font-bbkv">Загрузка…</span>
+          <div
+            className="flex w-full flex-col items-start"
+            aria-busy="true"
+            aria-label="Загрузка"
+          >
+            {coverHint ? (
+              <>
+                {/* Same 259px cover frame as PhotoGallery — prevents CLS on data arrival. */}
+                <div
+                  className="relative w-full shrink-0 overflow-hidden rounded-t-[12px] bg-[#dbdbdb]"
+                  style={{ height: COVER_H }}
+                >
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src={coverHint}
+                    alt=""
+                    width={500}
+                    height={COVER_H}
+                    loading="eager"
+                    decoding="async"
+                    fetchPriority="high"
+                    className="absolute inset-0 size-full object-cover"
+                    draggable={false}
+                  />
+                  <CloseButton
+                    onClick={requestClose}
+                    className="absolute right-3 top-3 z-[2]"
+                  />
+                </div>
+                <div className="flex w-full flex-col items-start gap-2 border-b border-[rgba(42,38,33,0.1)] px-6 pb-4 pt-4">
+                  <div className="h-4 w-[72%] max-w-[280px] rounded bg-[#ececeb]" />
+                  <div className="h-7 w-[48%] max-w-[200px] rounded bg-[#e4e3e1]" />
+                </div>
+              </>
+            ) : (
+              <div className="flex w-full items-start gap-3 border-b border-[rgba(42,38,33,0.1)] px-6 pt-6">
+                <div className="flex min-w-0 flex-1 flex-col items-start gap-2 pb-4">
+                  <div className="h-4 w-[70%] max-w-[260px] rounded bg-[#ececeb]" />
+                  <div className="h-7 w-[45%] max-w-[180px] rounded bg-[#e4e3e1]" />
+                </div>
+                <CloseButton onClick={requestClose} />
+              </div>
+            )}
+            <div className="flex w-full items-center gap-2 border-b border-[rgba(42,38,33,0.1)] px-6 pb-[18px] pt-6 text-sm text-[#515151]">
+              <Loader size={16} className="text-ink" />
+              <span className="font-bbkv">Загрузка…</span>
+            </div>
           </div>
         )}
 
