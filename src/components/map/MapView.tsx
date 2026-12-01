@@ -195,50 +195,91 @@ export function MapView({ onMapReady }: MapViewProps = {}) {
   const basemapAlignRetryRef = useRef(false);
 
   /**
-   * Expand each marked DB footprint to the single OpenMapTiles polygon part
-   * under its centroid (not the whole multi-part OMT feature).
+   * Expand each marked DB footprint to the basemap polygon actually rendered
+   * under the marker (single part only — never a whole multi-part tile feature).
    */
   const alignMarkedFootprints = useCallback(
     (map: Map, fc: GeoJSON.FeatureCollection): GeoJSON.FeatureCollection => {
-      let basemap: ReturnType<Map["querySourceFeatures"]> = [];
-      try {
-        basemap = map.querySourceFeatures("openmaptiles", {
-          sourceLayer: "building",
-        });
-      } catch {
-        return fc;
-      }
-      const basemapGeoms = basemap.map((f) => f.geometry);
-
       const features = fc.features.map((feature) => {
-        const expanded = preferBasemapFootprint(feature, basemapGeoms);
         const props = (feature.properties ?? {}) as {
+          hasMarker?: boolean;
+          photoCount?: number;
           centroidLng?: number;
           centroidLat?: number;
         };
+        const marked =
+          props.hasMarker === true ||
+          (typeof props.photoCount === "number" && props.photoCount > 0);
+        if (!marked) return feature;
+
         const lng = props.centroidLng;
         const lat = props.centroidLat;
         if (
-          expanded.properties &&
-          typeof lng === "number" &&
-          typeof lat === "number"
+          typeof lng !== "number" ||
+          typeof lat !== "number" ||
+          !Number.isFinite(lng) ||
+          !Number.isFinite(lat)
         ) {
-          for (const bf of basemap) {
-            const part = polygonPartContainingPoint(lng, lat, bf.geometry);
+          return feature;
+        }
+
+        let screen: { x: number; y: number };
+        try {
+          screen = map.project([lng, lat]);
+        } catch {
+          return preferBasemapFootprint(
+            feature,
+            map
+              .querySourceFeatures("openmaptiles", { sourceLayer: "building" })
+              .map((f) => f.geometry),
+          );
+        }
+
+        const offsets: Array<[number, number]> = [
+          [0, 0],
+          [0, -3],
+          [0, 3],
+          [-3, 0],
+          [3, 0],
+        ];
+        for (const [dx, dy] of offsets) {
+          const hits = map.queryRenderedFeatures(
+            [screen.x + dx, screen.y + dy],
+            { layers: ["building", "building-ground"] },
+          );
+          for (const hit of hits) {
+            const part =
+              polygonPartContainingPoint(lng, lat, hit.geometry) ??
+              (hit.geometry?.type === "Polygon"
+                ? (hit.geometry as GeoJSON.Polygon)
+                : null);
             if (!part) continue;
             const height = (
-              bf.properties as { render_height?: number } | null
+              hit.properties as { render_height?: number } | null
             )?.render_height;
+            const nextProps = { ...(feature.properties ?? {}) };
             if (typeof height === "number" && Number.isFinite(height)) {
-              expanded.properties = {
-                ...expanded.properties,
-                render_height: height,
-              };
+              (nextProps as { render_height?: number }).render_height = height;
             }
-            break;
+            return {
+              ...feature,
+              geometry: part,
+              properties: nextProps,
+            };
           }
         }
-        return expanded;
+
+        // Fallback: source cache (may run before first paint).
+        try {
+          return preferBasemapFootprint(
+            feature,
+            map
+              .querySourceFeatures("openmaptiles", { sourceLayer: "building" })
+              .map((f) => f.geometry),
+          );
+        } catch {
+          return feature;
+        }
       });
 
       return { type: "FeatureCollection", features };
@@ -269,11 +310,16 @@ export function MapView({ onMapReady }: MapViewProps = {}) {
         ["==", ["get", "hasMarker"], true],
         [">", ["to-number", ["coalesce", ["get", "photoCount"], 0]], 0],
       ];
+      // Slightly taller than the basemap extrusion so coplanar roofs don't
+      // z-fight (gray patches peeking through solid black).
       const markedHeight: maplibregl.DataDrivenPropertyValueSpecification<number> =
-        ["coalesce", ["to-number", ["get", "render_height"]], 22];
+        [
+          "+",
+          ["coalesce", ["to-number", ["get", "render_height"]], 22],
+          1.5,
+        ];
       const markedPaint: maplibregl.FillExtrusionLayerSpecification["paint"] = {
         "fill-extrusion-color": "#000000",
-        // Match basemap height when known so black covers the full volume.
         "fill-extrusion-height": markedHeight,
         "fill-extrusion-base": 0,
         "fill-extrusion-opacity": 1,
