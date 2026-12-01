@@ -54,6 +54,8 @@ export function PhotoGallery({
     if (!controlled) setInternal(0);
   }, [photos, controlled]);
 
+  const [loadedId, setLoadedId] = useState<string | null>(null);
+
   // Light prefetch of adjacent slides (no new deps) so next/prev feel instant
   // without loading every photo up front.
   useEffect(() => {
@@ -74,11 +76,13 @@ export function PhotoGallery({
 
   const photo = photos[current] ?? photos[0];
   const multi = count > 1;
+  const imageReady = loadedId === photo.id;
 
   return (
     <div
       className={cn(
-        "group/gallery relative h-[259px] w-full shrink-0 overflow-hidden rounded-t-[12px]",
+        // Fixed Figma cover height — img is absolute so decode never changes layout.
+        "group/gallery relative h-[259px] w-full shrink-0 overflow-hidden rounded-t-[12px] bg-[#dbdbdb]",
         multi && "bg-[#100f0e]",
         className,
       )}
@@ -89,10 +93,18 @@ export function PhotoGallery({
         key={photo.id}
         src={photo.url}
         alt={photo.caption || alt}
+        width={500}
+        height={259}
         loading="eager"
         decoding="async"
         fetchPriority="high"
-        className={cn("size-full object-cover", multi && "gallery-slide")}
+        onLoad={() => setLoadedId(photo.id)}
+        className={cn(
+          "absolute inset-0 size-full object-cover",
+          multi && "gallery-slide",
+          // Placeholder frame stays visible until decode; height never changes.
+          !imageReady && "opacity-0",
+        )}
       />
 
       {children}
