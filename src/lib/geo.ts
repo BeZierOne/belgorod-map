@@ -329,3 +329,206 @@ export function preferBasemapFootprint(
   }
   return feature;
 }
+
+/** Explode Polygon / MultiPolygon geometries into individual Polygon parts. */
+export function explodeBuildingPolygons(geometries: unknown[]): Polygon[] {
+  const out: Polygon[] = [];
+  for (const geom of geometries) {
+    if (!geom || typeof geom !== "object") continue;
+    const g = geom as { type?: string; coordinates?: unknown };
+    if (g.type === "Polygon" && Array.isArray(g.coordinates)) {
+      out.push(g as Polygon);
+    } else if (g.type === "MultiPolygon" && Array.isArray(g.coordinates)) {
+      for (const poly of g.coordinates as Position[][][]) {
+        if (poly?.[0]?.length) {
+          out.push({ type: "Polygon", coordinates: poly });
+        }
+      }
+    }
+  }
+  return out;
+}
+
+function ringBBox(ring: Position[]): [number, number, number, number] {
+  let minX = Infinity;
+  let minY = Infinity;
+  let maxX = -Infinity;
+  let maxY = -Infinity;
+  for (const p of ring) {
+    minX = Math.min(minX, p[0]!);
+    maxX = Math.max(maxX, p[0]!);
+    minY = Math.min(minY, p[1]!);
+    maxY = Math.max(maxY, p[1]!);
+  }
+  return [minX, minY, maxX, maxY];
+}
+
+function bboxPads(
+  a: [number, number, number, number],
+  b: [number, number, number, number],
+  pad: number,
+): boolean {
+  return !(
+    a[2] + pad < b[0] ||
+    b[2] + pad < a[0] ||
+    a[3] + pad < b[1] ||
+    b[3] + pad < a[1]
+  );
+}
+
+function degGap(meters: number, lat: number): { dLng: number; dLat: number } {
+  return {
+    dLng: meters / (111_320 * Math.cos((lat * Math.PI) / 180)),
+    dLat: meters / 110_540,
+  };
+}
+
+/** True when rings share a vertex or come within `gapMeters` (edge proximity). */
+export function polygonsTouchOrNear(
+  a: Polygon,
+  b: Polygon,
+  gapMeters = 1.25,
+): boolean {
+  const ra = a.coordinates[0];
+  const rb = b.coordinates[0];
+  if (!ra?.length || !rb?.length) return false;
+  const ca = ringCentroid(ra);
+  const { dLng, dLat } = degGap(gapMeters, ca.lat);
+  const pad = Math.max(dLng, dLat);
+  const ba = ringBBox(ra);
+  const bb = ringBBox(rb);
+  if (!bboxPads(ba, bb, pad)) return false;
+
+  // Vertex–vertex proximity (good enough for OSM building parts).
+  for (const pa of ra) {
+    for (const pb of rb) {
+      if (
+        Math.abs(pa[0]! - pb[0]!) <= dLng &&
+        Math.abs(pa[1]! - pb[1]!) <= dLat
+      ) {
+        return true;
+      }
+    }
+  }
+
+  // Vertex of A near any edge of B (and vice versa) — coarse sample.
+  const nearEdge = (p: Position, ring: Position[]) => {
+    for (let i = 0; i < ring.length - 1; i++) {
+      const q0 = ring[i]!;
+      const q1 = ring[i + 1]!;
+      const dx = q1[0]! - q0[0]!;
+      const dy = q1[1]! - q0[1]!;
+      const len2 = dx * dx + dy * dy || 1;
+      let t = ((p[0]! - q0[0]!) * dx + (p[1]! - q0[1]!) * dy) / len2;
+      t = Math.max(0, Math.min(1, t));
+      const cx = q0[0]! + t * dx;
+      const cy = q0[1]! + t * dy;
+      if (Math.abs(p[0]! - cx) <= dLng && Math.abs(p[1]! - cy) <= dLat) {
+        return true;
+      }
+    }
+    return false;
+  };
+  for (const pa of ra) {
+    if (nearEdge(pa, rb)) return true;
+  }
+  for (const pb of rb) {
+    if (nearEdge(pb, ra)) return true;
+  }
+  return false;
+}
+
+/** Rough polygon area in deg² (absolute shoelace). */
+export function polygonAreaDeg2(polygon: Polygon): number {
+  const ring = polygon.coordinates[0];
+  if (!ring || ring.length < 4) return 0;
+  let sum = 0;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    sum += ring[j]![0]! * ring[i]![1]! - ring[i]![0]! * ring[j]![1]!;
+  }
+  return Math.abs(sum) * 0.5;
+}
+
+/**
+ * Flood-fill contiguous building parts starting from the polygon under the pin.
+ * Caps growth so a bad tile merge can't blacken half the city.
+ */
+export function growContiguousBuildingParts(
+  seed: Polygon,
+  candidates: Polygon[],
+  opts?: { gapMeters?: number; maxParts?: number; maxAreaFactor?: number },
+): Polygon[] {
+  const gapMeters = opts?.gapMeters ?? 1.35;
+  const maxParts = opts?.maxParts ?? 40;
+  const maxAreaFactor = opts?.maxAreaFactor ?? 48;
+  const seedArea = Math.max(polygonAreaDeg2(seed), 1e-14);
+  const maxArea = seedArea * maxAreaFactor;
+
+  const cluster: Polygon[] = [seed];
+  const used = new Set<number>();
+  const seedRing = seed.coordinates[0]!;
+  const seedC = ringCentroid(seedRing);
+  for (let i = 0; i < candidates.length; i++) {
+    const cand = candidates[i]!;
+    const area = polygonAreaDeg2(cand);
+    if (
+      pointInBuildingGeometry(seedC.lng, seedC.lat, cand) &&
+      Math.abs(area - seedArea) / seedArea < 0.08
+    ) {
+      used.add(i);
+    }
+  }
+
+  let grew = true;
+  while (grew && cluster.length < maxParts) {
+    grew = false;
+    for (let i = 0; i < candidates.length; i++) {
+      if (used.has(i)) continue;
+      const cand = candidates[i]!;
+      // Skip exact seed duplicate by centroid-in check already belonging
+      let touches = false;
+      for (const part of cluster) {
+        if (polygonsTouchOrNear(part, cand, gapMeters)) {
+          touches = true;
+          break;
+        }
+      }
+      if (!touches) continue;
+      const nextArea =
+        cluster.reduce((s, p) => s + polygonAreaDeg2(p), 0) +
+        polygonAreaDeg2(cand);
+      if (nextArea > maxArea) continue;
+      used.add(i);
+      cluster.push(cand);
+      grew = true;
+      if (cluster.length >= maxParts) break;
+    }
+  }
+  return cluster;
+}
+
+/** Build a MultiPolygon (or Polygon) from contiguous parts. */
+export function partsToBuildingGeom(parts: Polygon[]): BuildingGeom {
+  if (parts.length === 1) return parts[0]!;
+  return {
+    type: "MultiPolygon",
+    coordinates: parts.map((p) => p.coordinates),
+  };
+}
+
+/**
+ * Under a marker: take the seed footprint, then union all contiguous basemap
+ * parts that touch it (same visual OSM building / block wing).
+ */
+export function contiguousFootprintUnderPoint(
+  lng: number,
+  lat: number,
+  basemapGeometries: unknown[],
+): BuildingGeom | null {
+  const parts = explodeBuildingPolygons(basemapGeometries);
+  const seed =
+    parts.find((p) => pointInBuildingGeometry(lng, lat, p)) ?? null;
+  if (!seed) return null;
+  const cluster = growContiguousBuildingParts(seed, parts);
+  return partsToBuildingGeom(cluster);
+}

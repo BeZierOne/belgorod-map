@@ -26,9 +26,11 @@ import {
   resolveBuildingAt,
 } from "@/lib/buildings-api";
 import {
+  contiguousFootprintUnderPoint,
+  explodeBuildingPolygons,
   inflatePolygon,
-  polygonPartContainingPoint,
   preferBasemapFootprint,
+  type BuildingGeom,
 } from "@/lib/geo";
 import { TagFilter } from "./TagFilter";
 import { MapHeader } from "./MapHeader";
@@ -195,12 +197,102 @@ export function MapView({ onMapReady }: MapViewProps = {}) {
   /** Avoid re-entry loops while waiting for OpenMapTiles building features. */
   const basemapAlignRetryRef = useRef(false);
 
+  /** Keep basemap buildings painted above every road/rail line layer. */
+  const stackBuildingsAboveRoads = useCallback((map: Map) => {
+    const before =
+      (map.getLayer("highway-name-minor") && "highway-name-minor") ||
+      (map.getLayer("label_other") && "label_other") ||
+      (map.getLayer("waterway_line_label") && "waterway_line_label") ||
+      undefined;
+    try {
+      if (map.getLayer("building-road-mask")) {
+        map.moveLayer("building-road-mask", before);
+      }
+      if (map.getLayer("building-ground")) {
+        map.moveLayer("building-ground", before);
+      }
+      if (map.getLayer("building")) {
+        map.moveLayer("building", before);
+      }
+    } catch {
+      /* best-effort */
+    }
+  }, []);
+
   /**
-   * Expand each marked DB footprint to the basemap polygon actually rendered
-   * under the marker (single part only — never a whole multi-part tile feature).
+   * Opaque fill of every basemap footprint above road lines so centerlines
+   * cannot composite through building bases (MapLibre line/extrusion quirk).
+   */
+  const ensureRoadMask = useCallback(
+    (map: Map) => {
+      let geoms: unknown[] = [];
+      try {
+        geoms = map
+          .querySourceFeatures("openmaptiles", { sourceLayer: "building" })
+          .map((f) => f.geometry);
+      } catch {
+        return;
+      }
+      const parts = explodeBuildingPolygons(geoms);
+      if (parts.length === 0) return;
+      const maskFc: GeoJSON.FeatureCollection = {
+        type: "FeatureCollection",
+        features: parts.map((geometry, i) => ({
+          type: "Feature",
+          id: i,
+          properties: {},
+          geometry,
+        })),
+      };
+      const existing = map.getSource("building-road-mask") as
+        | GeoJSONSource
+        | undefined;
+      if (existing) {
+        existing.setData(maskFc);
+      } else {
+        map.addSource("building-road-mask", {
+          type: "geojson",
+          data: maskFc,
+        });
+        map.addLayer(
+          {
+            id: "building-road-mask",
+            type: "fill",
+            source: "building-road-mask",
+            paint: {
+              "fill-color": "#ebe8e1",
+              "fill-opacity": 1,
+              "fill-outline-color": "#ebe8e1",
+            },
+          },
+          map.getLayer("building-ground")
+            ? "building-ground"
+            : map.getLayer("building")
+              ? "building"
+              : undefined,
+        );
+      }
+      stackBuildingsAboveRoads(map);
+    },
+    [stackBuildingsAboveRoads],
+  );
+
+  /**
+   * Expand each marked DB footprint to the contiguous basemap building under
+   * the pin (flood-fill touching OSM/OMT parts — full visual footprint).
    */
   const alignMarkedFootprints = useCallback(
     (map: Map, fc: GeoJSON.FeatureCollection): GeoJSON.FeatureCollection => {
+      let basemapGeoms: unknown[] = [];
+      try {
+        basemapGeoms = map
+          .querySourceFeatures("openmaptiles", { sourceLayer: "building" })
+          .map((f) => f.geometry);
+      } catch {
+        /* empty until tiles load */
+      }
+
+      // Also collect geometries from rendered hits near each marker for height.
       const features = fc.features.map((feature) => {
         const props = (feature.properties ?? {}) as {
           hasMarker?: boolean;
@@ -224,64 +316,74 @@ export function MapView({ onMapReady }: MapViewProps = {}) {
           return feature;
         }
 
-        let screen: { x: number; y: number };
-        try {
-          screen = map.project([lng, lat]);
-        } catch {
-          return preferBasemapFootprint(
-            feature,
-            map
-              .querySourceFeatures("openmaptiles", { sourceLayer: "building" })
-              .map((f) => f.geometry),
-          );
-        }
+        let footprint: BuildingGeom | null = contiguousFootprintUnderPoint(
+          lng,
+          lat,
+          basemapGeoms,
+        );
 
-        const offsets: Array<[number, number]> = [
-          [0, 0],
-          [0, -3],
-          [0, 3],
-          [-3, 0],
-          [3, 0],
-        ];
-        for (const [dx, dy] of offsets) {
-          const hits = map.queryRenderedFeatures(
-            [screen.x + dx, screen.y + dy],
-            { layers: ["building", "building-ground"] },
-          );
-          for (const hit of hits) {
-            const part =
-              polygonPartContainingPoint(lng, lat, hit.geometry) ??
-              (hit.geometry?.type === "Polygon"
-                ? (hit.geometry as GeoJSON.Polygon)
-                : null);
-            if (!part) continue;
-            const height = (
-              hit.properties as { render_height?: number } | null
-            )?.render_height;
-            const nextProps = { ...(feature.properties ?? {}) };
-            if (typeof height === "number" && Number.isFinite(height)) {
-              (nextProps as { render_height?: number }).render_height = height;
-            }
-            return {
-              ...feature,
-              // Slight inflate so overlay walls aren't coplanar with basemap.
-              geometry: inflatePolygon(part, 0.75),
-              properties: nextProps,
-            };
+        // Enrich with any rendered hit under the pin (tile may lag source query).
+        if (!footprint) {
+          try {
+            const screen = map.project([lng, lat]);
+            const hits = map.queryRenderedFeatures([screen.x, screen.y], {
+              layers: ["building", "building-ground", "building-road-mask"],
+            });
+            footprint = contiguousFootprintUnderPoint(lng, lat, [
+              ...hits.map((h) => h.geometry as unknown),
+              ...basemapGeoms,
+            ]);
+          } catch {
+            /* ignore */
           }
         }
 
-        // Fallback: source cache (may run before first paint).
-        try {
-          return preferBasemapFootprint(
-            feature,
-            map
-              .querySourceFeatures("openmaptiles", { sourceLayer: "building" })
-              .map((f) => f.geometry),
-          );
-        } catch {
-          return feature;
+        if (!footprint) {
+          return preferBasemapFootprint(feature, basemapGeoms);
         }
+
+        let height: number | undefined;
+        try {
+          const screen = map.project([lng, lat]);
+          const hits = map.queryRenderedFeatures([screen.x, screen.y], {
+            layers: ["building", "building-ground"],
+          });
+          for (const hit of hits) {
+            const h = (hit.properties as { render_height?: number } | null)
+              ?.render_height;
+            if (typeof h === "number" && Number.isFinite(h)) {
+              height = h;
+              break;
+            }
+          }
+        } catch {
+          /* ignore */
+        }
+
+        const nextProps = { ...(feature.properties ?? {}) };
+        if (height != null) {
+          (nextProps as { render_height?: number }).render_height = height;
+        }
+
+        const geom: BuildingGeom =
+          footprint.type === "Polygon"
+            ? inflatePolygon(footprint, 0.9)
+            : {
+                type: "MultiPolygon",
+                coordinates: footprint.coordinates.map((poly) => {
+                  const inflated = inflatePolygon(
+                    { type: "Polygon", coordinates: poly },
+                    0.9,
+                  );
+                  return inflated.coordinates;
+                }),
+              };
+
+        return {
+          ...feature,
+          geometry: geom,
+          properties: nextProps,
+        };
       });
 
       return { type: "FeatureCollection", features };
@@ -292,6 +394,8 @@ export function MapView({ onMapReady }: MapViewProps = {}) {
   const ensureBuildingsLayers = useCallback(
     (map: Map, fc: GeoJSON.FeatureCollection) => {
       buildingsFcRef.current = fc;
+      ensureRoadMask(map);
+      stackBuildingsAboveRoads(map);
       const aligned = alignMarkedFootprints(map, fc);
 
       const source = map.getSource("buildings") as GeoJSONSource | undefined;
@@ -415,6 +519,8 @@ export function MapView({ onMapReady }: MapViewProps = {}) {
       if (hasMarked && !basemapAlignRetryRef.current) {
         basemapAlignRetryRef.current = true;
         map.once("idle", () => {
+          ensureRoadMask(map);
+          stackBuildingsAboveRoads(map);
           const latest = buildingsFcRef.current;
           if (!latest) return;
           const realigned = alignMarkedFootprints(map, latest);
@@ -423,7 +529,11 @@ export function MapView({ onMapReady }: MapViewProps = {}) {
         });
       }
     },
-    [alignMarkedFootprints],
+    [
+      alignMarkedFootprints,
+      ensureRoadMask,
+      stackBuildingsAboveRoads,
+    ],
   );
 
   /** Any OSM footprint (basemap extrusion or DB highlight) opens the building card. */
