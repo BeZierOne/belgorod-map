@@ -1,11 +1,12 @@
-import belgorodLightStyle from "./belgorod-light-style.json";
+import belgorodDarkStyle from "./belgorod-dark-style.json";
 
 /**
- * Clean light MapLibre basemap (OpenFreeMap / OpenMapTiles).
+ * Clean dark MapLibre basemap (OpenFreeMap / OpenMapTiles).
  * No POI icons, shop symbols, tourist landmarks, or place-label clutter —
  * streets, buildings, water, parks, and neighbourhood names only.
+ * Charcoal land, soft warm-gray roads, extruded buildings.
  */
-export const DEFAULT_MAP_STYLE = belgorodLightStyle as unknown as {
+export const DEFAULT_MAP_STYLE = belgorodDarkStyle as unknown as {
   version: 8;
   name: string;
   metadata?: Record<string, unknown>;
@@ -95,7 +96,7 @@ export function belgorodBootTileUrls(): string[] {
 }
 
 /** Bump when shipped basemap paint/schema should replace stale DB/session copies. */
-export const SHIPPED_STYLE_VERSION = 4;
+export const SHIPPED_STYLE_VERSION = 1;
 
 /** True for the previous OSM-raster «исторический» default (and similar). */
 export function isLegacyRasterBasemap(style: unknown): boolean {
@@ -116,16 +117,29 @@ function styleVersion(style: unknown): number {
   return typeof v === "number" ? v : Number(v) || 0;
 }
 
-/** True when active style is our light theme but behind the shipped constant. */
+function styleTheme(style: unknown): string | undefined {
+  if (!style || typeof style !== "object") return undefined;
+  const meta = (style as { metadata?: Record<string, unknown> }).metadata;
+  const t = meta?.["belgorod:theme"];
+  return typeof t === "string" ? t : undefined;
+}
+
+/** True when active style should be replaced by the shipped dark basemap. */
 export function isStaleShippedBasemap(style: unknown): boolean {
   if (!style || typeof style !== "object") return false;
   if (isLegacyRasterBasemap(style)) return true;
-  const meta = (style as { metadata?: Record<string, unknown> }).metadata;
-  if (meta?.["belgorod:theme"] !== "light-clean") return false;
-  return styleVersion(style) < SHIPPED_STYLE_VERSION;
+  const theme = styleTheme(style);
+  // Migrate prior light-clean defaults and older dark drafts.
+  if (theme === "light-clean") return true;
+  if (theme === "dark-clean") {
+    return styleVersion(style) < SHIPPED_STYLE_VERSION;
+  }
+  // Unknown / missing theme on a vector style that looks like our default → refresh.
+  if (!theme) return true;
+  return false;
 }
 
-/** Prefer shipped light style over stale DB / session cache of old defaults. */
+/** Prefer shipped dark style over stale DB / session cache of old defaults. */
 export function resolveMapStyle(style: unknown): object {
   if (isLegacyRasterBasemap(style) || isStaleShippedBasemap(style)) {
     return DEFAULT_MAP_STYLE;

@@ -200,12 +200,12 @@ export function MapView({ onMapReady }: MapViewProps = {}) {
         ["==", ["get", "hasMarker"], true],
         [">", ["to-number", ["coalesce", ["get", "photoCount"], 0]], 0],
       ];
+      // Warm paper highlight — reads on dark charcoal extrusions (black would vanish).
       const markedPaint = {
-        "fill-extrusion-color": "#000000",
+        "fill-extrusion-color": "#f0ebe3",
         "fill-extrusion-height": 22,
         "fill-extrusion-base": 0,
         "fill-extrusion-opacity": 1,
-        // Gradient washes roofs toward gray — keep solid black.
         "fill-extrusion-vertical-gradient": false,
       } as const;
 
@@ -255,7 +255,7 @@ export function MapView({ onMapReady }: MapViewProps = {}) {
           filter: markedFilter,
           layout: { visibility: "none" },
           paint: {
-            "line-color": "#000000",
+            "line-color": "#f0ebe3",
             "line-width": 1,
             "line-opacity": 0,
           },
