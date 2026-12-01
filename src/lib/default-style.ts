@@ -25,6 +25,10 @@ export const BOOT_MAP_STYLE = DEFAULT_MAP_STYLE;
 export const BELGOROD_CENTER: [number, number] = [36.587, 50.595];
 export const BELGOROD_ZOOM = 15.4;
 
+/** Soft pitch so fill-extrusion buildings read as volumetric (still within maxBounds). */
+export const BELGOROD_PITCH = 42;
+export const BELGOROD_BEARING = -18;
+
 /** Lowest zoom that still keeps the city in view (blocks country-scale zoom-out). */
 export const BELGOROD_MIN_ZOOM = 12;
 

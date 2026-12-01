@@ -6,10 +6,12 @@ import type { Map, GeoJSONSource, MapLayerMouseEvent } from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 import { ensureMapLibreWorker, maplibregl } from "@/lib/maplibre-setup";
 import {
+  BELGOROD_BEARING,
   BELGOROD_CENTER,
   BELGOROD_INITIAL_BUILDINGS_BBOX,
   BELGOROD_MAX_BOUNDS,
   BELGOROD_MIN_ZOOM,
+  BELGOROD_PITCH,
   BELGOROD_ZOOM,
   BOOT_MAP_STYLE,
 } from "@/lib/default-style";
@@ -430,8 +432,11 @@ export function MapView({ onMapReady }: MapViewProps = {}) {
       style: BOOT_MAP_STYLE as maplibregl.StyleSpecification,
       center: BELGOROD_CENTER,
       zoom: BELGOROD_ZOOM,
+      pitch: BELGOROD_PITCH,
+      bearing: BELGOROD_BEARING,
       minZoom: BELGOROD_MIN_ZOOM,
       maxBounds: BELGOROD_MAX_BOUNDS,
+      maxPitch: 60,
       renderWorldCopies: false,
       fadeDuration: 0,
       attributionControl: { compact: true },
