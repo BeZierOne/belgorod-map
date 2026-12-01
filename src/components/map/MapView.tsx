@@ -316,7 +316,14 @@ export function MapView({ onMapReady }: MapViewProps = {}) {
             .map((l) => l.id)
             .filter((id) => map.getLayer(id));
           if (highwayIds.length > 0) {
-            transport = map.queryRenderedFeatures({ layers: highwayIds });
+            const canvas = map.getCanvas();
+            transport = map.queryRenderedFeatures(
+              [
+                [0, 0],
+                [canvas.width, canvas.height],
+              ],
+              { layers: highwayIds },
+            );
           }
         }
       } catch {
