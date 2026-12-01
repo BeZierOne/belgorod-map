@@ -4,6 +4,7 @@ import CredentialsProvider from "next-auth/providers/credentials";
 import { getServerSession as nextGetServerSession } from "next-auth";
 import {
   clearAuthFailures,
+  clientKey,
   isAuthLocked,
   registerAuthFailure,
 } from "@/lib/rate-limit";
@@ -41,11 +42,13 @@ export const authOptions: NextAuthOptions = {
         email: { label: "Email", type: "email" },
         password: { label: "Пароль", type: "password" },
       },
-      async authorize(credentials) {
+      async authorize(credentials, req) {
         const email = credentials?.email?.trim().toLowerCase();
         const password = credentials?.password ?? "";
         const expected = process.env.TEAM_PASSWORD ?? "";
-        const key = email || "unknown";
+        // Lock by caller IP (not email) so shared-password brute force
+        // cannot lock teammates out of sign-in.
+        const key = clientKey({ headers: req?.headers ?? {} });
 
         if (isAuthLocked(key)) {
           await registerAuthFailure(key);

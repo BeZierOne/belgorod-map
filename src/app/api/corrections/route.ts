@@ -15,7 +15,9 @@ export const runtime = "nodejs";
 
 const MAX_TEXT = 2000;
 const MAX_CONTACT = 200;
-const MAX_FILE_BYTES = 2 * 1024 * 1024;
+/** Tip attachments stay small — enough for a photo, not a dump. */
+const MAX_FILE_BYTES = 512 * 1024;
+const MAX_REQUEST_BYTES = MAX_FILE_BYTES + 16 * 1024;
 
 const createSchema = z.object({
   type: z.enum(["building", "photo", "tag", "other"]).default("other"),
@@ -59,10 +61,12 @@ export async function POST(req: Request) {
     );
   }
 
-  const contentLength = Number(req.headers.get("content-length") ?? "0");
-  // text + overhead + max attachment
-  if (contentLength > MAX_FILE_BYTES + 64 * 1024) {
-    return NextResponse.json({ error: "Запрос слишком большой" }, { status: 413 });
+  const contentLengthHeader = req.headers.get("content-length");
+  if (contentLengthHeader) {
+    const contentLength = Number(contentLengthHeader);
+    if (!Number.isFinite(contentLength) || contentLength > MAX_REQUEST_BYTES) {
+      return NextResponse.json({ error: "Запрос слишком большой" }, { status: 413 });
+    }
   }
 
   const contentType = req.headers.get("content-type") ?? "";
@@ -84,6 +88,17 @@ export async function POST(req: Request) {
     let attachmentKey: string | null = null;
     const file = form.get("file");
     if (file instanceof File && file.size > 0) {
+      if (file.size > MAX_FILE_BYTES) {
+        return NextResponse.json({ error: "Файл слишком большой" }, { status: 413 });
+      }
+      const approx =
+        text.length +
+        (contact?.length ?? 0) +
+        file.size +
+        String(buildingId ?? "").length;
+      if (approx > MAX_REQUEST_BYTES) {
+        return NextResponse.json({ error: "Запрос слишком большой" }, { status: 413 });
+      }
       try {
         const saved = await saveUpload(file, { maxBytes: MAX_FILE_BYTES });
         attachmentKey = saved.storageKey;
@@ -109,7 +124,17 @@ export async function POST(req: Request) {
     return NextResponse.json(mapItem(item));
   }
 
-  const body = createSchema.parse(await req.json());
+  const rawText = await req.text();
+  if (rawText.length > MAX_REQUEST_BYTES) {
+    return NextResponse.json({ error: "Запрос слишком большой" }, { status: 413 });
+  }
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(rawText);
+  } catch {
+    return NextResponse.json({ error: "Некорректный JSON" }, { status: 400 });
+  }
+  const body = createSchema.parse(parsed);
   const item = await prisma.correctionRequest.create({
     data: {
       text: body.text,
