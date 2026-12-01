@@ -551,8 +551,8 @@ function polygonCentroid(polygon: Polygon): { lng: number; lat: number } {
 }
 
 /**
- * Under a marker: seed polygon + touching flood-fill + nearby parts within
- * `radiusMeters` (covers L-shaped blocks with small courtyard gaps).
+ * Under a marker: seed polygon + touching flood-fill + every part that
+ * intersects a buffered seed bbox (covers L-shaped blocks / courtyard gaps).
  */
 export function contiguousFootprintUnderPoint(
   lng: number,
@@ -567,38 +567,49 @@ export function contiguousFootprintUnderPoint(
 
   const cluster = growContiguousBuildingParts(seed, parts);
   const inCluster = new Set(cluster);
-  const radiusMeters = opts?.radiusMeters ?? 12;
+  const radiusMeters = opts?.radiusMeters ?? 18;
   const { dLng, dLat } = degGap(radiusMeters, lat);
-  const thresh2 = Math.max(dLng, dLat) * Math.max(dLng, dLat);
   const seedArea = Math.max(polygonAreaDeg2(seed), 1e-14);
-  const maxArea = seedArea * 64;
+  const maxArea = seedArea * 80;
   let area = cluster.reduce((s, p) => s + polygonAreaDeg2(p), 0);
 
+  // Buffered bbox around the current cluster — pull in L-wings across gaps.
+  const clusterBBox = (): [number, number, number, number] => {
+    let minX = Infinity;
+    let minY = Infinity;
+    let maxX = -Infinity;
+    let maxY = -Infinity;
+    for (const part of cluster) {
+      const [a, b, c, d] = ringBBox(part.coordinates[0]!);
+      minX = Math.min(minX, a);
+      minY = Math.min(minY, b);
+      maxX = Math.max(maxX, c);
+      maxY = Math.max(maxY, d);
+    }
+    return [minX - dLng, minY - dLat, maxX + dLng, maxY + dLat];
+  };
+
   let grew = true;
-  while (grew && cluster.length < 48) {
+  while (grew && cluster.length < 64) {
     grew = false;
+    const bb = clusterBBox();
     for (const cand of parts) {
       if (inCluster.has(cand)) continue;
-      const c = polygonCentroid(cand);
-      const near =
-        pointToRingDist2(c.lng, c.lat, seed.coordinates[0]!) <= thresh2 ||
-        pointToRingDist2(lng, lat, cand.coordinates[0]!) <= thresh2 ||
-        (Math.abs(c.lng - lng) <= dLng && Math.abs(c.lat - lat) <= dLat);
-      if (!near) continue;
+      const cb = ringBBox(cand.coordinates[0]!);
+      if (!bboxPads(bb, cb, 0)) continue;
+      // Must touch cluster or sit inside the padded cluster bbox with nearness.
       let ok = false;
       for (const part of cluster) {
         if (polygonsTouchOrNear(part, cand, radiusMeters)) {
           ok = true;
           break;
         }
-        const pc = polygonCentroid(part);
-        if (
-          pointToRingDist2(c.lng, c.lat, part.coordinates[0]!) <= thresh2 ||
-          (Math.abs(c.lng - pc.lng) <= dLng &&
-            Math.abs(c.lat - pc.lat) <= dLat)
-        ) {
+      }
+      if (!ok) {
+        const c = polygonCentroid(cand);
+        // Centroid inside padded cluster bbox → treat as same structure wing.
+        if (c.lng >= bb[0] && c.lng <= bb[2] && c.lat >= bb[1] && c.lat <= bb[3]) {
           ok = true;
-          break;
         }
       }
       if (!ok) continue;
@@ -608,7 +619,7 @@ export function contiguousFootprintUnderPoint(
       inCluster.add(cand);
       area = next;
       grew = true;
-      if (cluster.length >= 48) break;
+      if (cluster.length >= 64) break;
     }
   }
 
