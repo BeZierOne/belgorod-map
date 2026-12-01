@@ -636,11 +636,9 @@ export function clipLineCoordsOutsideBuildings(
     const b = coords[i + 1]!;
     const midLng = (a[0]! + b[0]!) / 2;
     const midLat = (a[1]! + b[1]!) / 2;
-    // Also drop if either endpoint is deep inside a footprint.
-    const blocked =
-      inside(midLng, midLat) ||
-      (inside(a[0]!, a[1]!) && inside(b[0]!, b[1]!));
-    if (blocked) {
+    // Only drop when the segment midpoint is inside a footprint (keeps
+    // centerlines that merely graze a building edge).
+    if (inside(midLng, midLat)) {
       if (cur.length >= 2) chains.push(cur);
       cur = [];
       continue;
