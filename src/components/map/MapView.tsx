@@ -21,6 +21,7 @@ import {
 import { fetchBuildingsFeatureCollection } from "@/lib/buildings-api";
 import { TagFilter } from "./TagFilter";
 import { MapHeader } from "./MapHeader";
+import { SiteLoadOverlay } from "./SiteLoadOverlay";
 import { useSession } from "next-auth/react";
 
 /** Heavy panel — keep it out of the first JS work that delays Map(). */
@@ -32,6 +33,9 @@ const BuildingPanel = dynamic(
 
 /** Temporary hide for «режим команды» hint under tags. Set true to restore. */
 const SHOW_TEAM_MODE_HINT = false;
+
+/** Max time the site load overlay may stay up before forced dismiss. */
+const SITE_LOAD_MAX_MS = 8000;
 
 type Tag = { id: string; slug: string; nameRu: string };
 
@@ -128,6 +132,7 @@ export function MapView({ onMapReady }: MapViewProps = {}) {
   const fullCityLoadedRef = useRef(false);
   const styleRefreshDoneRef = useRef(false);
   const clickBoundRef = useRef(false);
+  const initialBuildingsDone = useRef(false);
   const { data: session } = useSession();
   const isTeam = Boolean((session?.user as { isTeam?: boolean })?.isTeam);
 
@@ -137,9 +142,21 @@ export function MapView({ onMapReady }: MapViewProps = {}) {
   const [ready, setReady] = useState(false);
   const [styleEpoch, setStyleEpoch] = useState(0);
   const [status, setStatus] = useState("Загрузка карты…");
+  /** First buildings fetch finished (ok or error) — for load overlay. */
+  const [buildingsSettled, setBuildingsSettled] = useState(false);
+  const [bootTimedOut, setBootTimedOut] = useState(false);
+  const [loadPhase, setLoadPhase] = useState<"loading" | "exiting" | "done">(
+    "loading",
+  );
 
   selectedIdRef.current = selectedId;
   onMapReadyRef.current = onMapReady;
+
+  const markBuildingsSettled = useCallback(() => {
+    if (initialBuildingsDone.current) return;
+    initialBuildingsDone.current = true;
+    setBuildingsSettled(true);
+  }, []);
 
   const clearMarkers = useCallback(() => {
     if (markersIdleHandlerRef.current && mapRef.current) {
@@ -153,8 +170,6 @@ export function MapView({ onMapReady }: MapViewProps = {}) {
   const selectBuilding = useCallback((id: string) => {
     setSelectedId(id);
   }, []);
-
-  const tagsKey = selectedTags.join(",");
 
   const ensureBuildingsLayers = useCallback(
     (map: Map, fc: GeoJSON.FeatureCollection) => {
@@ -272,7 +287,12 @@ export function MapView({ onMapReady }: MapViewProps = {}) {
           const marker = new maplibregl.Marker({ element: el })
             .setLngLat([item.lng, item.lat])
             .addTo(map);
-          markersRef.current.push({ id: item.id, marker, el });
+          markersRef.current.push({
+            id: item.id,
+            marker,
+            el,
+            coverUrl: item.coverUrl,
+          });
         }
         requestAnimationFrame(() => {
           revealMarkerPhotos(markersRef.current);
@@ -313,6 +333,7 @@ export function MapView({ onMapReady }: MapViewProps = {}) {
         }
       } catch {
         setStatus("Карта без данных зданий");
+        markBuildingsSettled();
         return;
       }
 
@@ -338,12 +359,14 @@ export function MapView({ onMapReady }: MapViewProps = {}) {
           ? ` · теги: ${selectedTags.join(", ")}`
           : "";
       setStatus(`${fc.features?.length ?? 0} зданий${tagHint}`);
+      markBuildingsSettled();
     },
     [
       selectedTags,
       ensureBuildingsLayers,
       schedulePhotoMarkers,
       clearMarkers,
+      markBuildingsSettled,
     ],
   );
 
@@ -499,40 +522,68 @@ export function MapView({ onMapReady }: MapViewProps = {}) {
     };
   }, [ready, loadBuildings, selectedTags, styleEpoch, refreshStyleAfterIdle]);
 
+  // Safety: never leave the load overlay up forever
+  useEffect(() => {
+    const t = window.setTimeout(() => setBootTimedOut(true), SITE_LOAD_MAX_MS);
+    return () => window.clearTimeout(t);
+  }, []);
+
+  const bootReady = bootTimedOut || (ready && buildingsSettled);
+
+  useEffect(() => {
+    if (loadPhase !== "loading" || !bootReady) return;
+    setLoadPhase("exiting");
+  }, [bootReady, loadPhase]);
+
+  const shellRevealed = loadPhase === "exiting" || loadPhase === "done";
+
   return (
     <div className="relative h-[100dvh] w-full overflow-hidden bg-[#1a1610]">
-      <div className="absolute inset-0">
+      <div
+        className={`site-shell-map absolute inset-0 ${shellRevealed ? "is-revealed" : ""}`}
+      >
         <div ref={mapContainer} className="h-full w-full" />
       </div>
 
-      <MapHeader isTeam={isTeam} status={status} />
+      <div
+        className={`site-shell-chrome pointer-events-none absolute inset-0 z-10 ${shellRevealed ? "is-revealed" : ""}`}
+      >
+        <MapHeader isTeam={isTeam} status={status} />
 
-      <div className="pointer-events-none absolute bottom-4 left-4 z-10">
-        <TagFilter
-          tags={tags}
-          selected={selectedTags}
-          onChange={setSelectedTags}
-        />
-        {SHOW_TEAM_MODE_HINT && isTeam && (
-          <p className="pointer-events-none mt-2 text-xs text-[#100f0e]/80 drop-shadow-[0_1px_2px_rgba(255,255,255,0.8)]">
-            Режим команды: клик по контуру здания → загрузка фото и тегов
-          </p>
+        <div className="pointer-events-none absolute bottom-4 left-4">
+          <TagFilter
+            tags={tags}
+            selected={selectedTags}
+            onChange={setSelectedTags}
+          />
+          {SHOW_TEAM_MODE_HINT && isTeam && (
+            <p className="pointer-events-none mt-2 text-xs text-[#100f0e]/80 drop-shadow-[0_1px_2px_rgba(255,255,255,0.8)]">
+              Режим команды: клик по контуру здания → загрузка фото и тегов
+            </p>
+          )}
+        </div>
+
+        {selectedId && (
+          <BuildingPanel
+            buildingId={selectedId}
+            tags={tags}
+            coverHint={
+              markersRef.current.find((m) => m.id === selectedId)?.coverUrl ??
+              null
+            }
+            onClose={() => setSelectedId(null)}
+            onChanged={() => {
+              fullCityLoadedRef.current = false;
+              void loadBuildings({ full: true });
+            }}
+          />
         )}
       </div>
 
-      {selectedId && (
-        <BuildingPanel
-          buildingId={selectedId}
-          tags={tags}
-          coverHint={
-            markersRef.current.find((m) => m.id === selectedId)?.coverUrl ??
-            null
-          }
-          onClose={() => setSelectedId(null)}
-          onChanged={() => {
-            fullCityLoadedRef.current = false;
-            void loadBuildings({ full: true });
-          }}
+      {loadPhase !== "done" && (
+        <SiteLoadOverlay
+          exiting={loadPhase === "exiting"}
+          onExited={() => setLoadPhase("done")}
         />
       )}
     </div>
