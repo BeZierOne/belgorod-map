@@ -4,7 +4,7 @@ let configured = false;
 
 /**
  * Turbopack/webpack often break MapLibre's default worker URL resolution
- * ("Worker failed to load"), which leaves GeoJSON layers undrawn while raster
+ * ("Worker failed to load"), which leaves GeoJSON layers undrawn while basemap
  * tiles still appear. Point workers at a static file in /public.
  *
  * Call as early as this module evaluates on the client so Map() never waits.

@@ -2,27 +2,36 @@
 
 import dynamic from "next/dynamic";
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { Map, GeoJSONSource, MapLayerMouseEvent } from "maplibre-gl";
+import type { Map, GeoJSONSource } from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 import { ensureMapLibreWorker, maplibregl } from "@/lib/maplibre-setup";
 import {
+  BELGOROD_BEARING,
   BELGOROD_CENTER,
   BELGOROD_INITIAL_BUILDINGS_BBOX,
   BELGOROD_MAX_BOUNDS,
   BELGOROD_MIN_ZOOM,
+  BELGOROD_PITCH,
   BELGOROD_ZOOM,
   BOOT_MAP_STYLE,
 } from "@/lib/default-style";
 import {
   cacheMapStyle,
   getCachedMapStyle,
+  resolveMapStyle,
   stylesEqual,
 } from "@/lib/map-style-cache";
-import { fetchBuildingsFeatureCollection } from "@/lib/buildings-api";
+import {
+  fetchBuildingsFeatureCollection,
+  resolveBuildingAt,
+} from "@/lib/buildings-api";
 import { TagFilter } from "./TagFilter";
 import { MapHeader } from "./MapHeader";
 import { SiteLoadOverlay } from "./SiteLoadOverlay";
 import { useSession } from "next-auth/react";
+
+/** Layers that may carry a building under the cursor (3D basemap + DB overlay). */
+const BUILDING_HIT_LAYERS = ["buildings-fill", "buildings-outline", "building"] as const;
 
 /** Heavy panel — keep it out of the first JS work that delays Map(). */
 const BuildingPanel = dynamic(
@@ -176,59 +185,149 @@ export function MapView({ onMapReady }: MapViewProps = {}) {
       const source = map.getSource("buildings") as GeoJSONSource | undefined;
       if (source) {
         source.setData(fc);
-        return;
+      } else {
+        map.addSource("buildings", {
+          type: "geojson",
+          data: fc,
+          promoteId: "id",
+        });
       }
-      map.addSource("buildings", {
-        type: "geojson",
-        data: fc,
-        promoteId: "id",
+
+      // Solid black extrusion ONLY for buildings with a photo marker.
+      // Unmarked footprints stay the light basemap gray (no orange/peach overlay).
+      const markedFilter: maplibregl.FilterSpecification = [
+        "any",
+        ["==", ["get", "hasMarker"], true],
+        [">", ["to-number", ["coalesce", ["get", "photoCount"], 0]], 0],
+      ];
+      const markedPaint = {
+        "fill-extrusion-color": "#000000",
+        "fill-extrusion-height": 22,
+        "fill-extrusion-base": 0,
+        "fill-extrusion-opacity": 1,
+        // Gradient washes roofs toward gray — keep solid black.
+        "fill-extrusion-vertical-gradient": false,
+      } as const;
+
+      if (map.getLayer("buildings-fill")) {
+        map.setFilter("buildings-fill", markedFilter);
+        map.setPaintProperty(
+          "buildings-fill",
+          "fill-extrusion-color",
+          markedPaint["fill-extrusion-color"],
+        );
+        map.setPaintProperty(
+          "buildings-fill",
+          "fill-extrusion-height",
+          markedPaint["fill-extrusion-height"],
+        );
+        map.setPaintProperty(
+          "buildings-fill",
+          "fill-extrusion-base",
+          markedPaint["fill-extrusion-base"],
+        );
+        map.setPaintProperty(
+          "buildings-fill",
+          "fill-extrusion-opacity",
+          markedPaint["fill-extrusion-opacity"],
+        );
+        map.setPaintProperty(
+          "buildings-fill",
+          "fill-extrusion-vertical-gradient",
+          markedPaint["fill-extrusion-vertical-gradient"],
+        );
+      } else {
+        map.addLayer({
+          id: "buildings-fill",
+          type: "fill-extrusion",
+          source: "buildings",
+          filter: markedFilter,
+          paint: { ...markedPaint },
+        });
+      }
+
+      // Keep id for hit-layer list; never paint unmarked buildings.
+      if (!map.getLayer("buildings-outline")) {
+        map.addLayer({
+          id: "buildings-outline",
+          type: "line",
+          source: "buildings",
+          filter: markedFilter,
+          layout: { visibility: "none" },
+          paint: {
+            "line-color": "#000000",
+            "line-width": 1,
+            "line-opacity": 0,
+          },
+        });
+      } else {
+        map.setFilter("buildings-outline", markedFilter);
+      }
+
+      // Above basemap extrusions / labels so black reads clearly under the pin.
+      try {
+        map.moveLayer("buildings-fill");
+        if (map.getLayer("buildings-outline")) map.moveLayer("buildings-outline");
+      } catch {
+        /* layer order best-effort */
+      }
+    },
+    [],
+  );
+
+  /** Any OSM footprint (basemap extrusion or DB highlight) opens the building card. */
+  const bindBuildingInteraction = useCallback(
+    (map: Map) => {
+      if (clickBoundRef.current) return;
+      clickBoundRef.current = true;
+
+      const existingHitLayers = () =>
+        BUILDING_HIT_LAYERS.filter((id) => Boolean(map.getLayer(id)));
+
+      map.on("click", (e) => {
+        const layers = existingHitLayers();
+        if (layers.length === 0) return;
+        const hits = map.queryRenderedFeatures(e.point, { layers: [...layers] });
+        if (!hits.length) return;
+
+        void (async () => {
+          const dbHit = hits.find(
+            (f) =>
+              f.source === "buildings" &&
+              typeof (f.properties as { id?: string } | null)?.id === "string",
+          );
+          if (dbHit) {
+            selectBuilding(String((dbHit.properties as { id: string }).id));
+            return;
+          }
+
+          const baseHit = hits.find(
+            (f) => f.sourceLayer === "building" || f.layer?.id === "building",
+          );
+          const geom = (baseHit?.geometry ?? null) as GeoJSON.Geometry | null;
+          try {
+            const { id, created } = await resolveBuildingAt({
+              lng: e.lngLat.lng,
+              lat: e.lngLat.lat,
+              geometry: geom,
+            });
+            selectBuilding(id);
+            if (created) fullCityLoadedRef.current = false;
+          } catch {
+            setStatus("Не удалось открыть здание");
+          }
+        })();
       });
-      map.addLayer({
-        id: "buildings-fill",
-        type: "fill",
-        source: "buildings",
-        paint: {
-          "fill-color": "#c45c26",
-          "fill-opacity": 0.55,
-          "fill-outline-color": "#5c1a00",
-        },
-      });
-      map.addLayer({
-        id: "buildings-outline",
-        type: "line",
-        source: "buildings",
-        paint: {
-          "line-color": "#3b1408",
-          "line-width": [
-            "interpolate",
-            ["linear"],
-            ["zoom"],
-            13,
-            0.8,
-            16,
-            2.2,
-          ],
-          "line-opacity": 0.95,
-        },
-      });
-      if (!clickBoundRef.current) {
-        clickBoundRef.current = true;
-        const openBuilding = (e: MapLayerMouseEvent) => {
-          const f = e.features?.[0];
-          const id = (f?.properties as { id?: string } | undefined)?.id;
-          if (id) selectBuilding(id);
-        };
-        map.on("click", "buildings-fill", openBuilding);
-        map.on("click", "buildings-outline", openBuilding);
-        for (const layerId of ["buildings-fill", "buildings-outline"]) {
-          map.on("mouseenter", layerId, () => {
-            map.getCanvas().style.cursor = "pointer";
-          });
-          map.on("mouseleave", layerId, () => {
-            map.getCanvas().style.cursor = "";
-          });
+
+      map.on("mousemove", (e) => {
+        const layers = existingHitLayers();
+        if (layers.length === 0) {
+          map.getCanvas().style.cursor = "";
+          return;
         }
-      }
+        const hits = map.queryRenderedFeatures(e.point, { layers: [...layers] });
+        map.getCanvas().style.cursor = hits.length ? "pointer" : "";
+      });
     },
     [selectBuilding],
   );
@@ -374,11 +473,12 @@ export function MapView({ onMapReady }: MapViewProps = {}) {
     if (styleRefreshDoneRef.current) return;
     styleRefreshDoneRef.current = true;
 
-    const applyIfDifferent = (styleJson: object) => {
+    const applyIfDifferent = (rawStyle: object) => {
+      const styleJson = resolveMapStyle(rawStyle);
       cacheMapStyle(styleJson);
       if (stylesEqual(bootStyleRef.current, styleJson)) return;
       bootStyleRef.current = styleJson;
-      clickBoundRef.current = false;
+      // Keep map-level click/mousemove handlers; only GeoJSON overlay must rebuild.
       fullCityLoadedRef.current = false;
       map.once("style.load", () => {
         setReady(true);
@@ -428,8 +528,11 @@ export function MapView({ onMapReady }: MapViewProps = {}) {
       style: BOOT_MAP_STYLE as maplibregl.StyleSpecification,
       center: BELGOROD_CENTER,
       zoom: BELGOROD_ZOOM,
+      pitch: BELGOROD_PITCH,
+      bearing: BELGOROD_BEARING,
       minZoom: BELGOROD_MIN_ZOOM,
       maxBounds: BELGOROD_MAX_BOUNDS,
+      maxPitch: 60,
       renderWorldCopies: false,
       fadeDuration: 0,
       attributionControl: { compact: true },
@@ -463,6 +566,7 @@ export function MapView({ onMapReady }: MapViewProps = {}) {
 
       // Controls / secondary fetches only after tiles have won the first race.
       map.addControl(new maplibregl.NavigationControl(), "bottom-right");
+      bindBuildingInteraction(map);
       setReady(true);
       onMapReadyRef.current?.(map);
 
@@ -479,8 +583,9 @@ export function MapView({ onMapReady }: MapViewProps = {}) {
       clearMarkers();
       mapRef.current?.remove();
       mapRef.current = null;
+      clickBoundRef.current = false;
     };
-  }, [clearMarkers]);
+  }, [clearMarkers, bindBuildingInteraction]);
 
   // After map load: viewport buildings first, then full city + markers + style refresh.
   useEffect(() => {

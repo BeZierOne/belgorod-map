@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireTeam } from "@/lib/auth";
-import { DEFAULT_MAP_STYLE } from "@/lib/default-style";
+import { DEFAULT_MAP_STYLE, resolveMapStyle } from "@/lib/default-style";
 import { z } from "zod";
 
 export const dynamic = "force-dynamic";
@@ -11,7 +11,17 @@ export async function GET() {
     where: { isActive: true },
     orderBy: { updatedAt: "desc" },
   });
-  if (active) return NextResponse.json(active);
+  if (active) {
+    return NextResponse.json({
+      ...active,
+      // Never re-apply the old OSM-raster default after the light basemap ships.
+      styleJson: resolveMapStyle(active.styleJson),
+      name:
+        resolveMapStyle(active.styleJson) === DEFAULT_MAP_STYLE
+          ? DEFAULT_MAP_STYLE.name
+          : active.name,
+    });
+  }
 
   return NextResponse.json({
     id: "default",

@@ -23,3 +23,25 @@ export async function fetchBuildingsFeatureCollection(
   if (!res.ok) throw new Error(`buildings ${res.status}`);
   return (await res.json()) as GeoJSON.FeatureCollection;
 }
+
+/** Click on any footprint → existing Building id or newly created empty shell. */
+export async function resolveBuildingAt(opts: {
+  lng: number;
+  lat: number;
+  geometry?: GeoJSON.Geometry | null;
+}): Promise<{ id: string; created: boolean }> {
+  const res = await fetch("/api/buildings/resolve", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      lng: opts.lng,
+      lat: opts.lat,
+      geometry: opts.geometry ?? undefined,
+    }),
+  });
+  if (!res.ok) {
+    const err = (await res.json().catch(() => null)) as { error?: string } | null;
+    throw new Error(err?.error || `resolve ${res.status}`);
+  }
+  return (await res.json()) as { id: string; created: boolean };
+}
