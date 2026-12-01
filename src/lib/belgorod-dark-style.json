@@ -2,12 +2,12 @@
   "version": 8,
   "name": "Белгород — тёмная чистая",
   "metadata": {
-    "belgorod:styleVersion": 3,
+    "belgorod:styleVersion": 4,
     "belgorod:theme": "dark-clean",
     "maplibre:copyright": "Derived from OpenFreeMap Positron (dark); data © OpenStreetMap, © OpenMapTiles",
     "belgorod:buildings": "fill-extrusion",
-    "belgorod:roads": "indigo-readable-on-near-black",
-    "belgorod:palette": "ekb-inspired-cool-urban-v3",
+    "belgorod:roads": "indigo-readable-ekb-family",
+    "belgorod:palette": "ekb-inspired-cool-urban-v4",
     "belgorod:reference": "https://map.ekaterinburg.city/style.json"
   },
   "sources": {
@@ -451,7 +451,7 @@
         "line-join": "round"
       },
       "paint": {
-        "line-color": "#171930",
+        "line-color": "#222640",
         "line-width": [
           "interpolate",
           [
@@ -539,7 +539,7 @@
         "line-join": "round"
       },
       "paint": {
-        "line-color": "#171930",
+        "line-color": "#222640",
         "line-width": [
           "interpolate",
           [
@@ -590,8 +590,8 @@
         "line-join": "round"
       },
       "paint": {
-        "line-color": "#171930",
-        "line-opacity": 0.9,
+        "line-color": "#222640",
+        "line-opacity": 0.95,
         "line-width": [
           "interpolate",
           [
@@ -648,7 +648,7 @@
         "line-join": "round"
       },
       "paint": {
-        "line-color": "#171930",
+        "line-color": "#222640",
         "line-opacity": 1,
         "line-width": [
           "interpolate",
@@ -770,7 +770,7 @@
         "line-join": "round"
       },
       "paint": {
-        "line-color": "#222640",
+        "line-color": "#2e3454",
         "line-width": [
           "interpolate",
           [
@@ -829,7 +829,7 @@
         "line-join": "round"
       },
       "paint": {
-        "line-color": "#171930",
+        "line-color": "#222640",
         "line-width": [
           "interpolate",
           [
@@ -971,7 +971,7 @@
         "line-join": "round"
       },
       "paint": {
-        "line-color": "#222640",
+        "line-color": "#2e3454",
         "line-width": [
           "interpolate",
           [
@@ -1023,7 +1023,7 @@
         "line-join": "round"
       },
       "paint": {
-        "line-color": "#171930",
+        "line-color": "#222640",
         "line-width": [
           "interpolate",
           [
@@ -1484,7 +1484,7 @@
         "line-join": "round"
       },
       "paint": {
-        "line-color": "#222640",
+        "line-color": "#2e3454",
         "line-width": [
           "interpolate",
           [

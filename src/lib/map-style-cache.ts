@@ -5,7 +5,7 @@ import {
 } from "@/lib/default-style";
 
 /** Bumped when default basemap schema changes so stale session cache is ignored. */
-const STYLE_CACHE_KEY = "belgorod-map-style-dark-v3";
+const STYLE_CACHE_KEY = "belgorod-map-style-dark-v4";
 
 /** First Map() call always uses the local boot style (no cache read on critical path). */
 export function getBootMapStyle(): object {
