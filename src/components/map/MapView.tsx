@@ -197,22 +197,53 @@ export function MapView({ onMapReady }: MapViewProps = {}) {
   /** Avoid re-entry loops while waiting for OpenMapTiles building features. */
   const basemapAlignRetryRef = useRef(false);
 
-  /** Keep basemap buildings painted above every road/rail line layer. */
+  /**
+   * Force every transportation line/fill under the building stack, then park
+   * building fills/extrusions just below place/road name symbols.
+   */
   const stackBuildingsAboveRoads = useCallback((map: Map) => {
-    const before =
-      (map.getLayer("highway-name-minor") && "highway-name-minor") ||
+    const style = map.getStyle();
+    const layers = style?.layers ?? [];
+    const roadIds = layers
+      .filter((l) => {
+        if (l.type !== "line" && l.type !== "fill") return false;
+        if (l.id.includes("name") || l.id.includes("label")) return false;
+        if (l.id.startsWith("building")) return false;
+        return (
+          l.id.includes("highway") ||
+          l.id.includes("road") ||
+          l.id.includes("railway") ||
+          l.id.includes("tunnel") ||
+          l.id.includes("bridge")
+        );
+      })
+      .map((l) => l.id);
+
+    // Street-name symbols stay UNDER buildings (style v8); only place labels above.
+    const labelBefore =
       (map.getLayer("label_other") && "label_other") ||
-      (map.getLayer("waterway_line_label") && "waterway_line_label") ||
+      (map.getLayer("water_name_line_label") && "water_name_line_label") ||
       undefined;
+
     try {
+      // Building stack first (top of roads).
       if (map.getLayer("building-road-mask")) {
-        map.moveLayer("building-road-mask", before);
+        map.moveLayer("building-road-mask", labelBefore);
       }
       if (map.getLayer("building-ground")) {
-        map.moveLayer("building-ground", before);
+        map.moveLayer("building-ground", labelBefore);
       }
       if (map.getLayer("building")) {
-        map.moveLayer("building", before);
+        map.moveLayer("building", labelBefore);
+      }
+      const roadBefore =
+        (map.getLayer("building-road-mask") && "building-road-mask") ||
+        (map.getLayer("building-ground") && "building-ground") ||
+        (map.getLayer("building") && "building") ||
+        labelBefore;
+      for (const id of roadIds) {
+        if (!map.getLayer(id) || !roadBefore) continue;
+        map.moveLayer(id, roadBefore);
       }
     } catch {
       /* best-effort */
@@ -291,8 +322,10 @@ export function MapView({ onMapReady }: MapViewProps = {}) {
       } catch {
         /* empty until tiles load */
       }
+      // Include every DB footprint so contiguous neighbors (even unmarked) join.
+      const dbGeoms = fc.features.map((f) => f.geometry as unknown);
+      const poolGeoms = [...basemapGeoms, ...dbGeoms];
 
-      // Also collect geometries from rendered hits near each marker for height.
       const features = fc.features.map((feature) => {
         const props = (feature.properties ?? {}) as {
           hasMarker?: boolean;
@@ -319,7 +352,7 @@ export function MapView({ onMapReady }: MapViewProps = {}) {
         let footprint: BuildingGeom | null = contiguousFootprintUnderPoint(
           lng,
           lat,
-          basemapGeoms,
+          poolGeoms,
         );
 
         // Enrich with any rendered hit under the pin (tile may lag source query).
@@ -331,7 +364,7 @@ export function MapView({ onMapReady }: MapViewProps = {}) {
             });
             footprint = contiguousFootprintUnderPoint(lng, lat, [
               ...hits.map((h) => h.geometry as unknown),
-              ...basemapGeoms,
+              ...poolGeoms,
             ]);
           } catch {
             /* ignore */
@@ -339,7 +372,7 @@ export function MapView({ onMapReady }: MapViewProps = {}) {
         }
 
         if (!footprint) {
-          return preferBasemapFootprint(feature, basemapGeoms);
+          return preferBasemapFootprint(feature, poolGeoms);
         }
 
         let height: number | undefined;
@@ -367,13 +400,13 @@ export function MapView({ onMapReady }: MapViewProps = {}) {
 
         const geom: BuildingGeom =
           footprint.type === "Polygon"
-            ? inflatePolygon(footprint, 0.9)
+            ? inflatePolygon(footprint, 1.4)
             : {
                 type: "MultiPolygon",
                 coordinates: footprint.coordinates.map((poly) => {
                   const inflated = inflatePolygon(
                     { type: "Polygon", coordinates: poly },
-                    0.9,
+                    1.4,
                   );
                   return inflated.coordinates;
                 }),
@@ -490,10 +523,10 @@ export function MapView({ onMapReady }: MapViewProps = {}) {
 
       // Sit above basemap buildings, under road/place labels when present.
       try {
-        if (map.getLayer("highway-name-minor")) {
-          map.moveLayer("buildings-fill", "highway-name-minor");
+        if (map.getLayer("label_other")) {
+          map.moveLayer("buildings-fill", "label_other");
           if (map.getLayer("buildings-outline")) {
-            map.moveLayer("buildings-outline", "highway-name-minor");
+            map.moveLayer("buildings-outline", "label_other");
           }
         } else {
           map.moveLayer("buildings-fill");

@@ -383,11 +383,31 @@ function degGap(meters: number, lat: number): { dLng: number; dLat: number } {
   };
 }
 
+function pointToSegDist2(
+  px: number,
+  py: number,
+  ax: number,
+  ay: number,
+  bx: number,
+  by: number,
+): number {
+  const dx = bx - ax;
+  const dy = by - ay;
+  const len2 = dx * dx + dy * dy || 1;
+  let t = ((px - ax) * dx + (py - ay) * dy) / len2;
+  t = Math.max(0, Math.min(1, t));
+  const cx = ax + t * dx;
+  const cy = ay + t * dy;
+  const ex = px - cx;
+  const ey = py - cy;
+  return ex * ex + ey * ey;
+}
+
 /** True when rings share a vertex or come within `gapMeters` (edge proximity). */
 export function polygonsTouchOrNear(
   a: Polygon,
   b: Polygon,
-  gapMeters = 1.25,
+  gapMeters = 2.5,
 ): boolean {
   const ra = a.coordinates[0];
   const rb = b.coordinates[0];
@@ -399,41 +419,37 @@ export function polygonsTouchOrNear(
   const bb = ringBBox(rb);
   if (!bboxPads(ba, bb, pad)) return false;
 
-  // Vertex–vertex proximity (good enough for OSM building parts).
+  // Axis-aligned gap threshold in deg² space (conservative).
+  const thresh2 = Math.max(dLng, dLat) * Math.max(dLng, dLat);
+
   for (const pa of ra) {
     for (const pb of rb) {
+      const dx = pa[0]! - pb[0]!;
+      const dy = pa[1]! - pb[1]!;
+      if (dx * dx + dy * dy <= thresh2) return true;
+    }
+  }
+
+  for (let i = 0; i < ra.length - 1; i++) {
+    const a0 = ra[i]!;
+    const a1 = ra[i + 1]!;
+    for (let j = 0; j < rb.length - 1; j++) {
+      const b0 = rb[j]!;
+      const b1 = rb[j + 1]!;
+      // Sample endpoints against opposite segments.
       if (
-        Math.abs(pa[0]! - pb[0]!) <= dLng &&
-        Math.abs(pa[1]! - pb[1]!) <= dLat
+        pointToSegDist2(a0[0]!, a0[1]!, b0[0]!, b0[1]!, b1[0]!, b1[1]!) <=
+          thresh2 ||
+        pointToSegDist2(a1[0]!, a1[1]!, b0[0]!, b0[1]!, b1[0]!, b1[1]!) <=
+          thresh2 ||
+        pointToSegDist2(b0[0]!, b0[1]!, a0[0]!, a0[1]!, a1[0]!, a1[1]!) <=
+          thresh2 ||
+        pointToSegDist2(b1[0]!, b1[1]!, a0[0]!, a0[1]!, a1[0]!, a1[1]!) <=
+          thresh2
       ) {
         return true;
       }
     }
-  }
-
-  // Vertex of A near any edge of B (and vice versa) — coarse sample.
-  const nearEdge = (p: Position, ring: Position[]) => {
-    for (let i = 0; i < ring.length - 1; i++) {
-      const q0 = ring[i]!;
-      const q1 = ring[i + 1]!;
-      const dx = q1[0]! - q0[0]!;
-      const dy = q1[1]! - q0[1]!;
-      const len2 = dx * dx + dy * dy || 1;
-      let t = ((p[0]! - q0[0]!) * dx + (p[1]! - q0[1]!) * dy) / len2;
-      t = Math.max(0, Math.min(1, t));
-      const cx = q0[0]! + t * dx;
-      const cy = q0[1]! + t * dy;
-      if (Math.abs(p[0]! - cx) <= dLng && Math.abs(p[1]! - cy) <= dLat) {
-        return true;
-      }
-    }
-    return false;
-  };
-  for (const pa of ra) {
-    if (nearEdge(pa, rb)) return true;
-  }
-  for (const pb of rb) {
-    if (nearEdge(pb, ra)) return true;
   }
   return false;
 }
@@ -458,9 +474,9 @@ export function growContiguousBuildingParts(
   candidates: Polygon[],
   opts?: { gapMeters?: number; maxParts?: number; maxAreaFactor?: number },
 ): Polygon[] {
-  const gapMeters = opts?.gapMeters ?? 1.35;
-  const maxParts = opts?.maxParts ?? 40;
-  const maxAreaFactor = opts?.maxAreaFactor ?? 48;
+  const gapMeters = opts?.gapMeters ?? 2.75;
+  const maxParts = opts?.maxParts ?? 48;
+  const maxAreaFactor = opts?.maxAreaFactor ?? 64;
   const seedArea = Math.max(polygonAreaDeg2(seed), 1e-14);
   const maxArea = seedArea * maxAreaFactor;
 
