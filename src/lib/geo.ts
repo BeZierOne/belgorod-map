@@ -551,8 +551,8 @@ function polygonCentroid(polygon: Polygon): { lng: number; lat: number } {
 }
 
 /**
- * Under a marker: seed polygon + touching flood-fill + every part that
- * intersects a buffered seed bbox (covers L-shaped blocks / courtyard gaps).
+ * Under a marker: seed polygon + flood-fill of parts that touch/near-touch
+ * (gap ≤ ~3.5 m). Avoids bbox grabs that blacken neighbouring blocks.
  */
 export function contiguousFootprintUnderPoint(
   lng: number,
@@ -565,64 +565,12 @@ export function contiguousFootprintUnderPoint(
     parts.find((p) => pointInBuildingGeometry(lng, lat, p)) ?? null;
   if (!seed) return null;
 
-  const cluster = growContiguousBuildingParts(seed, parts);
-  const inCluster = new Set(cluster);
-  const radiusMeters = opts?.radiusMeters ?? 18;
-  const { dLng, dLat } = degGap(radiusMeters, lat);
-  const seedArea = Math.max(polygonAreaDeg2(seed), 1e-14);
-  const maxArea = seedArea * 80;
-  let area = cluster.reduce((s, p) => s + polygonAreaDeg2(p), 0);
-
-  // Buffered bbox around the current cluster — pull in L-wings across gaps.
-  const clusterBBox = (): [number, number, number, number] => {
-    let minX = Infinity;
-    let minY = Infinity;
-    let maxX = -Infinity;
-    let maxY = -Infinity;
-    for (const part of cluster) {
-      const [a, b, c, d] = ringBBox(part.coordinates[0]!);
-      minX = Math.min(minX, a);
-      minY = Math.min(minY, b);
-      maxX = Math.max(maxX, c);
-      maxY = Math.max(maxY, d);
-    }
-    return [minX - dLng, minY - dLat, maxX + dLng, maxY + dLat];
-  };
-
-  let grew = true;
-  while (grew && cluster.length < 64) {
-    grew = false;
-    const bb = clusterBBox();
-    for (const cand of parts) {
-      if (inCluster.has(cand)) continue;
-      const cb = ringBBox(cand.coordinates[0]!);
-      if (!bboxPads(bb, cb, 0)) continue;
-      // Must touch cluster or sit inside the padded cluster bbox with nearness.
-      let ok = false;
-      for (const part of cluster) {
-        if (polygonsTouchOrNear(part, cand, radiusMeters)) {
-          ok = true;
-          break;
-        }
-      }
-      if (!ok) {
-        const c = polygonCentroid(cand);
-        // Centroid inside padded cluster bbox → treat as same structure wing.
-        if (c.lng >= bb[0] && c.lng <= bb[2] && c.lat >= bb[1] && c.lat <= bb[3]) {
-          ok = true;
-        }
-      }
-      if (!ok) continue;
-      const next = area + polygonAreaDeg2(cand);
-      if (next > maxArea) continue;
-      cluster.push(cand);
-      inCluster.add(cand);
-      area = next;
-      grew = true;
-      if (cluster.length >= 64) break;
-    }
-  }
-
+  const gapMeters = opts?.radiusMeters ?? 3.5;
+  const cluster = growContiguousBuildingParts(seed, parts, {
+    gapMeters,
+    maxParts: 32,
+    maxAreaFactor: 36,
+  });
   return partsToBuildingGeom(cluster);
 }
 
