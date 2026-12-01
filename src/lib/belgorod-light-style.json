@@ -2,10 +2,11 @@
   "version": 8,
   "name": "Белгород — светлая чистая",
   "metadata": {
-    "belgorod:styleVersion": 3,
+    "belgorod:styleVersion": 4,
     "belgorod:theme": "light-clean",
     "maplibre:copyright": "Derived from OpenFreeMap Positron; data © OpenStreetMap, © OpenMapTiles",
-    "belgorod:buildings": "fill-extrusion"
+    "belgorod:buildings": "fill-extrusion",
+    "belgorod:roads": "soft-gray-v2"
   },
   "sources": {
     "openmaptiles": {
@@ -410,8 +411,8 @@
         "line-join": "miter"
       },
       "paint": {
-        "line-color": "#d2cec5",
-        "line-opacity": 0.85,
+        "line-color": "#c4c0b8",
+        "line-opacity": 0.9,
         "line-width": [
           "interpolate",
           [
@@ -475,7 +476,7 @@
         "line-join": "round"
       },
       "paint": {
-        "line-color": "#efeee9",
+        "line-color": "#e8e6e1",
         "line-width": [
           "interpolate",
           [
@@ -522,7 +523,7 @@
       ],
       "paint": {
         "fill-antialias": true,
-        "fill-color": "rgb(242,243,240)"
+        "fill-color": "#d5d2cb"
       }
     },
     {
@@ -562,7 +563,7 @@
         "line-join": "round"
       },
       "paint": {
-        "line-color": "rgb(242,243,240)",
+        "line-color": "#d5d2cb",
         "line-width": [
           "interpolate",
           [
@@ -612,8 +613,8 @@
         "line-join": "round"
       },
       "paint": {
-        "line-color": "#e6e4de",
-        "line-opacity": 0.7,
+        "line-color": "#d0cdc6",
+        "line-opacity": 0.85,
         "line-width": [
           "interpolate",
           [
@@ -670,8 +671,8 @@
         "line-join": "round"
       },
       "paint": {
-        "line-color": "#d9d6cf",
-        "line-opacity": 0.95,
+        "line-color": "#c2bfb7",
+        "line-opacity": 0.98,
         "line-width": [
           "interpolate",
           [
@@ -729,7 +730,7 @@
         "line-join": "miter"
       },
       "paint": {
-        "line-color": "#cfcbc2",
+        "line-color": "#b4b0a7",
         "line-dasharray": [
           12,
           0
@@ -791,7 +792,7 @@
         "line-join": "round"
       },
       "paint": {
-        "line-color": "#fbfaf7",
+        "line-color": "#e6e4de",
         "line-width": [
           "interpolate",
           [
@@ -849,7 +850,7 @@
         "line-join": "round"
       },
       "paint": {
-        "line-color": "#ddd9d0",
+        "line-color": "#c9c5bd",
         "line-width": [
           "interpolate",
           [
@@ -916,7 +917,7 @@
         "line-join": "miter"
       },
       "paint": {
-        "line-color": "#c4c0b6",
+        "line-color": "#a9a59c",
         "line-dasharray": [
           2,
           0
@@ -990,7 +991,7 @@
         "line-join": "round"
       },
       "paint": {
-        "line-color": "#f7f5f0",
+        "line-color": "#e2e0da",
         "line-width": [
           "interpolate",
           [
@@ -1041,7 +1042,7 @@
         "line-join": "round"
       },
       "paint": {
-        "line-color": "#d2cec5",
+        "line-color": "#bdb9b1",
         "line-width": [
           "interpolate",
           [
@@ -1426,7 +1427,7 @@
         "line-join": "miter"
       },
       "paint": {
-        "line-color": "#bdb9af",
+        "line-color": "#a39f96",
         "line-dasharray": [
           2,
           0
@@ -1495,7 +1496,7 @@
         "line-join": "round"
       },
       "paint": {
-        "line-color": "#fbfaf7",
+        "line-color": "#e4e2dc",
         "line-width": [
           "interpolate",
           [
