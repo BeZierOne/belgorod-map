@@ -2,10 +2,10 @@
   "version": 8,
   "name": "Белгород — светлая чистая",
   "metadata": {
-    "belgorod:styleVersion": 4,
+    "belgorod:styleVersion": 5,
     "belgorod:theme": "light-clean",
     "maplibre:copyright": "Derived from OpenFreeMap Positron; data © OpenStreetMap, © OpenMapTiles",
-    "belgorod:buildings": "fill-extrusion",
+    "belgorod:buildings": "fill-extrusion-above-roads",
     "belgorod:roads": "soft-gray-v3"
   },
   "sources": {
@@ -285,86 +285,6 @@
           6
         ]
       }
-    },
-    {
-      "id": "building",
-      "type": "fill-extrusion",
-      "source": "openmaptiles",
-      "source-layer": "building",
-      "minzoom": 12,
-      "paint": {
-        "fill-extrusion-color": [
-          "interpolate",
-          [
-            "linear"
-          ],
-          [
-            "coalesce",
-            [
-              "get",
-              "render_height"
-            ],
-            10
-          ],
-          0,
-          "#ebe8e1",
-          20,
-          "#e0ddd4",
-          45,
-          "#d4d0c6"
-        ],
-        "fill-extrusion-height": [
-          "interpolate",
-          [
-            "linear"
-          ],
-          [
-            "zoom"
-          ],
-          13,
-          0,
-          14,
-          [
-            "*",
-            [
-              "coalesce",
-              [
-                "get",
-                "render_height"
-              ],
-              10
-            ],
-            0.55
-          ],
-          15.5,
-          [
-            "coalesce",
-            [
-              "get",
-              "render_height"
-            ],
-            10
-          ]
-        ],
-        "fill-extrusion-base": [
-          "coalesce",
-          [
-            "get",
-            "render_min_height"
-          ],
-          0
-        ],
-        "fill-extrusion-opacity": 0.92,
-        "fill-extrusion-vertical-gradient": true
-      },
-      "filter": [
-        "!=",
-        [
-          "get",
-          "hide_3d"
-        ],
-        true
-      ]
     },
     {
       "id": "tunnel_motorway_casing",
@@ -1512,6 +1432,86 @@
           30
         ]
       }
+    },
+    {
+      "id": "building",
+      "type": "fill-extrusion",
+      "source": "openmaptiles",
+      "source-layer": "building",
+      "minzoom": 12,
+      "paint": {
+        "fill-extrusion-color": [
+          "interpolate",
+          [
+            "linear"
+          ],
+          [
+            "coalesce",
+            [
+              "get",
+              "render_height"
+            ],
+            10
+          ],
+          0,
+          "#ebe8e1",
+          20,
+          "#e0ddd4",
+          45,
+          "#d4d0c6"
+        ],
+        "fill-extrusion-height": [
+          "interpolate",
+          [
+            "linear"
+          ],
+          [
+            "zoom"
+          ],
+          13,
+          0,
+          14,
+          [
+            "*",
+            [
+              "coalesce",
+              [
+                "get",
+                "render_height"
+              ],
+              10
+            ],
+            0.55
+          ],
+          15.5,
+          [
+            "coalesce",
+            [
+              "get",
+              "render_height"
+            ],
+            10
+          ]
+        ],
+        "fill-extrusion-base": [
+          "coalesce",
+          [
+            "get",
+            "render_min_height"
+          ],
+          0
+        ],
+        "fill-extrusion-opacity": 1,
+        "fill-extrusion-vertical-gradient": true
+      },
+      "filter": [
+        "!=",
+        [
+          "get",
+          "hide_3d"
+        ],
+        true
+      ]
     },
     {
       "id": "boundary_3",

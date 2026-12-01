@@ -95,7 +95,7 @@ export function belgorodBootTileUrls(): string[] {
 }
 
 /** Bump when shipped basemap paint/schema should replace stale DB/session copies. */
-export const SHIPPED_STYLE_VERSION = 4;
+export const SHIPPED_STYLE_VERSION = 5;
 
 /** True for the previous OSM-raster «исторический» default (and similar). */
 export function isLegacyRasterBasemap(style: unknown): boolean {
