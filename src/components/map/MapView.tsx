@@ -26,6 +26,7 @@ import {
   resolveBuildingAt,
 } from "@/lib/buildings-api";
 import {
+  inflatePolygon,
   polygonPartContainingPoint,
   preferBasemapFootprint,
 } from "@/lib/geo";
@@ -263,7 +264,8 @@ export function MapView({ onMapReady }: MapViewProps = {}) {
             }
             return {
               ...feature,
-              geometry: part,
+              // Slight inflate so overlay walls aren't coplanar with basemap.
+              geometry: inflatePolygon(part, 0.75),
               properties: nextProps,
             };
           }
@@ -316,7 +318,7 @@ export function MapView({ onMapReady }: MapViewProps = {}) {
         [
           "+",
           ["coalesce", ["to-number", ["get", "render_height"]], 22],
-          1.5,
+          3,
         ];
       const markedPaint: maplibregl.FillExtrusionLayerSpecification["paint"] = {
         "fill-extrusion-color": "#000000",

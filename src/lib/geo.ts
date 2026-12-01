@@ -269,6 +269,31 @@ export function polygonPartContainingPoint(
 }
 
 /**
+ * Expand a polygon slightly so a black overlay's walls aren't coplanar with
+ * the basemap extrusion (avoids gray z-fighting flecks on sides).
+ */
+export function inflatePolygon(polygon: Polygon, meters = 0.6): Polygon {
+  const ring = polygon.coordinates[0];
+  if (!ring || ring.length < 4) return polygon;
+  const c = ringCentroid(ring);
+  // meters → degrees (approx at Belgorod latitude)
+  const dLng = meters / (111_320 * Math.cos((c.lat * Math.PI) / 180));
+  const dLat = meters / 110_540;
+  const inflated = ring.map(([lng, lat]) => {
+    const dx = (lng ?? c.lng) - c.lng;
+    const dy = (lat ?? c.lat) - c.lat;
+    const len = Math.hypot(dx, dy) || 1;
+    return [c.lng + dx + (dx / len) * dLng, c.lat + dy + (dy / len) * dLat];
+  }) as Position[];
+  // Keep ring closed.
+  inflated[inflated.length - 1] = inflated[0]!;
+  return {
+    type: "Polygon",
+    coordinates: [inflated, ...polygon.coordinates.slice(1)],
+  };
+}
+
+/**
  * Prefer the OpenMapTiles polygon part under the marker centroid so black
  * paint covers that full footprint (not a smaller DB OSM fragment).
  */
