@@ -1,12 +1,19 @@
 import { PrismaClient } from "@prisma/client";
-import { DEFAULT_MAP_STYLE, isLegacyRasterBasemap } from "../src/lib/default-style";
+import {
+  DEFAULT_MAP_STYLE,
+  isLegacyRasterBasemap,
+  isStaleShippedBasemap,
+} from "../src/lib/default-style";
 
 const prisma = new PrismaClient();
 
 async function main() {
   const existing = await prisma.mapStyle.findFirst({ where: { isActive: true } });
   if (existing) {
-    if (isLegacyRasterBasemap(existing.styleJson)) {
+    if (
+      isLegacyRasterBasemap(existing.styleJson) ||
+      isStaleShippedBasemap(existing.styleJson)
+    ) {
       const updated = await prisma.mapStyle.update({
         where: { id: existing.id },
         data: {
@@ -15,7 +22,7 @@ async function main() {
           isDraft: false,
         },
       });
-      console.log("Migrated legacy raster style → light clean:", updated.id);
+      console.log("Updated active style to shipped default:", updated.id);
       return;
     }
     console.log("Active style already present:", existing.name);

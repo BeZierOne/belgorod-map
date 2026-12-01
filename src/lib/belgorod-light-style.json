@@ -6,7 +6,7 @@
     "belgorod:theme": "light-clean",
     "maplibre:copyright": "Derived from OpenFreeMap Positron; data © OpenStreetMap, © OpenMapTiles",
     "belgorod:buildings": "fill-extrusion",
-    "belgorod:roads": "soft-gray-v2"
+    "belgorod:roads": "soft-gray-v3"
   },
   "sources": {
     "openmaptiles": {
@@ -411,7 +411,7 @@
         "line-join": "miter"
       },
       "paint": {
-        "line-color": "#c4c0b8",
+        "line-color": "#b8b4ac",
         "line-opacity": 0.9,
         "line-width": [
           "interpolate",
@@ -476,7 +476,7 @@
         "line-join": "round"
       },
       "paint": {
-        "line-color": "#e8e6e1",
+        "line-color": "#e2e0db",
         "line-width": [
           "interpolate",
           [
@@ -523,7 +523,7 @@
       ],
       "paint": {
         "fill-antialias": true,
-        "fill-color": "#d5d2cb"
+        "fill-color": "#c9c6bf"
       }
     },
     {
@@ -563,7 +563,7 @@
         "line-join": "round"
       },
       "paint": {
-        "line-color": "#d5d2cb",
+        "line-color": "#c9c6bf",
         "line-width": [
           "interpolate",
           [
@@ -613,8 +613,8 @@
         "line-join": "round"
       },
       "paint": {
-        "line-color": "#d0cdc6",
-        "line-opacity": 0.85,
+        "line-color": "#c8c5be",
+        "line-opacity": 0.9,
         "line-width": [
           "interpolate",
           [
@@ -671,8 +671,8 @@
         "line-join": "round"
       },
       "paint": {
-        "line-color": "#c2bfb7",
-        "line-opacity": 0.98,
+        "line-color": "#b7b4ac",
+        "line-opacity": 1,
         "line-width": [
           "interpolate",
           [
@@ -730,7 +730,7 @@
         "line-join": "miter"
       },
       "paint": {
-        "line-color": "#b4b0a7",
+        "line-color": "#a8a49b",
         "line-dasharray": [
           12,
           0
@@ -792,7 +792,7 @@
         "line-join": "round"
       },
       "paint": {
-        "line-color": "#e6e4de",
+        "line-color": "#dddbd5",
         "line-width": [
           "interpolate",
           [
@@ -850,7 +850,7 @@
         "line-join": "round"
       },
       "paint": {
-        "line-color": "#c9c5bd",
+        "line-color": "#bbb7af",
         "line-width": [
           "interpolate",
           [
@@ -917,7 +917,7 @@
         "line-join": "miter"
       },
       "paint": {
-        "line-color": "#a9a59c",
+        "line-color": "#9e9a91",
         "line-dasharray": [
           2,
           0
@@ -991,7 +991,7 @@
         "line-join": "round"
       },
       "paint": {
-        "line-color": "#e2e0da",
+        "line-color": "#dad8d2",
         "line-width": [
           "interpolate",
           [
@@ -1042,7 +1042,7 @@
         "line-join": "round"
       },
       "paint": {
-        "line-color": "#bdb9b1",
+        "line-color": "#b0aca4",
         "line-width": [
           "interpolate",
           [
@@ -1427,7 +1427,7 @@
         "line-join": "miter"
       },
       "paint": {
-        "line-color": "#a39f96",
+        "line-color": "#97938a",
         "line-dasharray": [
           2,
           0
@@ -1496,7 +1496,7 @@
         "line-join": "round"
       },
       "paint": {
-        "line-color": "#e4e2dc",
+        "line-color": "#dddbd5",
         "line-width": [
           "interpolate",
           [
