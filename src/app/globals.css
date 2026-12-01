@@ -83,3 +83,79 @@ a {
   width: 100%;
   height: 100%;
 }
+
+/* Photo thumbnail markers — Figma Guest Map 33:3144
+   Kept in global CSS so MapView first paint skips styled-jsx inject. */
+.belgorod-marker {
+  width: 48px;
+  height: 48px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 1;
+}
+.belgorod-marker-face {
+  width: 48px;
+  height: 48px;
+  border-radius: 9999px;
+  overflow: hidden;
+  background: #dbdbdb;
+  box-shadow: var(--shadow-popup);
+  outline: 2px solid #fff;
+  outline-offset: 0;
+  display: block;
+  transform: scale(1);
+  transition:
+    transform 0.2s cubic-bezier(0.22, 1, 0.36, 1),
+    outline-color 0.2s ease,
+    box-shadow 0.2s ease,
+    filter 0.2s ease;
+  will-change: transform;
+}
+.belgorod-marker-face img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  pointer-events: none;
+  display: block;
+}
+.belgorod-marker:hover {
+  z-index: 3;
+}
+.belgorod-marker:hover .belgorod-marker-face {
+  transform: scale(1.12);
+  filter: brightness(1.04);
+}
+.belgorod-marker:active .belgorod-marker-face {
+  transform: scale(0.96);
+  transition-duration: 0.08s;
+}
+.belgorod-marker.is-selected {
+  z-index: 2;
+}
+.belgorod-marker.is-selected .belgorod-marker-face {
+  outline: 3px solid #1b71f2;
+  box-shadow:
+    var(--shadow-popup),
+    0 0 0 4px rgba(27, 113, 242, 0.35);
+}
+.belgorod-marker.is-selected:hover .belgorod-marker-face {
+  transform: scale(1.1);
+}
+@media (prefers-reduced-motion: reduce) {
+  .belgorod-marker-face,
+  .belgorod-marker:hover .belgorod-marker-face,
+  .belgorod-marker:active .belgorod-marker-face,
+  .belgorod-marker.is-selected:hover .belgorod-marker-face {
+    transition: none;
+    transform: none;
+    filter: none;
+  }
+}
+.maplibregl-ctrl-attrib {
+  font-size: 10px;
+}

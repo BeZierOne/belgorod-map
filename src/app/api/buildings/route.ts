@@ -7,10 +7,21 @@ import { PhotoVisibility } from "@prisma/client";
 
 export const dynamic = "force-dynamic";
 
+function parseBbox(
+  raw: string | null,
+): [number, number, number, number] | null {
+  if (!raw) return null;
+  const parts = raw.split(",").map((s) => Number(s.trim()));
+  if (parts.length !== 4 || parts.some((n) => !Number.isFinite(n))) return null;
+  const [west, south, east, north] = parts;
+  if (west >= east || south >= north) return null;
+  return [west, south, east, north];
+}
+
 /**
- * GET /api/buildings?tags=slug1,slug2
+ * GET /api/buildings?tags=slug1,slug2&bbox=west,south,east,north
  * Multi-select OR: building appears if any of its (visible) photos has any listed tag.
- * Empty / omitted tags → all buildings. Same tag slugs as card/popup photo tags.
+ * Empty / omitted tags → all buildings. Optional bbox filters by centroid.
  */
 export async function GET(req: Request) {
   const { searchParams } = new URL(req.url);
@@ -21,6 +32,7 @@ export async function GET(req: Request) {
         .map((s) => s.trim())
         .filter(Boolean)
     : [];
+  const bbox = parseBbox(searchParams.get("bbox"));
 
   const session = await getSession();
   const isTeam = isTeamEmail(session?.user?.email);
@@ -35,17 +47,26 @@ export async function GET(req: Request) {
       : {}),
   };
 
+  const centroidWhere = bbox
+    ? {
+        centroidLng: { gte: bbox[0], lte: bbox[2] },
+        centroidLat: { gte: bbox[1], lte: bbox[3] },
+      }
+    : undefined;
+
   // When filtering by tags, only fetch buildings that have at least one matching photo (OR).
   // Cover = first matching photo; photoCount via filtered relation ids (select id only).
   const buildings = await prisma.building.findMany({
-    where:
-      tagSlugs.length > 0
+    where: {
+      ...(centroidWhere ?? {}),
+      ...(tagSlugs.length > 0
         ? {
             photos: {
               some: photoWhere,
             },
           }
-        : undefined,
+        : {}),
+    },
     select: {
       id: true,
       name: true,

@@ -1,19 +1,24 @@
-import { DEFAULT_MAP_STYLE } from "@/lib/default-style";
+import { BOOT_MAP_STYLE, DEFAULT_MAP_STYLE } from "@/lib/default-style";
 
 const STYLE_CACHE_KEY = "belgorod-map-style-v1";
 
-/** Prefer session cache, else bundled default — never block first paint on /api/styles. */
+/** First Map() call always uses the local boot style (no cache read on critical path). */
 export function getBootMapStyle(): object {
-  if (typeof window === "undefined") return DEFAULT_MAP_STYLE;
+  return BOOT_MAP_STYLE;
+}
+
+/** Optional cached server style — applied only after first map idle. */
+export function getCachedMapStyle(): object | null {
+  if (typeof window === "undefined") return null;
   try {
     const raw = sessionStorage.getItem(STYLE_CACHE_KEY);
-    if (!raw) return DEFAULT_MAP_STYLE;
+    if (!raw) return null;
     const parsed = JSON.parse(raw) as unknown;
     if (parsed && typeof parsed === "object") return parsed as object;
   } catch {
     /* ignore corrupt cache */
   }
-  return DEFAULT_MAP_STYLE;
+  return null;
 }
 
 export function cacheMapStyle(style: object): void {
@@ -33,3 +38,5 @@ export function stylesEqual(a: object, b: object): boolean {
     return false;
   }
 }
+
+export { DEFAULT_MAP_STYLE };

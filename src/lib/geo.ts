@@ -42,19 +42,24 @@ export function buildingsToFeatureCollection(
     coverUrl?: string | null;
   }>,
 ): FeatureCollection {
-  // Map paint only needs id/name/centroid/cover + geometry — address lives on detail API.
-  const features: Feature[] = buildings.map((b) => ({
-    type: "Feature",
-    id: b.id,
-    properties: {
+  // Map paint only needs id/centroid/cover + geometry — address lives on detail API.
+  // Omit nullish name/cover to keep first GeoJSON payloads smaller.
+  const features: Feature[] = buildings.map((b) => {
+    const photoCount = b.photoCount ?? 0;
+    const properties: Feature["properties"] = {
       id: b.id,
-      name: b.name,
       centroidLat: b.centroidLat,
       centroidLng: b.centroidLng,
-      photoCount: b.photoCount ?? 0,
-      coverUrl: b.coverUrl ?? null,
-    },
-    geometry: b.geometry as BuildingGeom,
-  }));
+      photoCount,
+    };
+    if (b.name) properties.name = b.name;
+    if (b.coverUrl) properties.coverUrl = b.coverUrl;
+    return {
+      type: "Feature",
+      id: b.id,
+      properties,
+      geometry: b.geometry as BuildingGeom,
+    };
+  });
   return { type: "FeatureCollection", features };
 }
