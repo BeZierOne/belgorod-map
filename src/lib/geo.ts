@@ -567,7 +567,7 @@ export function contiguousFootprintUnderPoint(
 
   const cluster = growContiguousBuildingParts(seed, parts);
   const inCluster = new Set(cluster);
-  const radiusMeters = opts?.radiusMeters ?? 8;
+  const radiusMeters = opts?.radiusMeters ?? 12;
   const { dLng, dLat } = degGap(radiusMeters, lat);
   const thresh2 = Math.max(dLng, dLat) * Math.max(dLng, dLat);
   const seedArea = Math.max(polygonAreaDeg2(seed), 1e-14);
@@ -613,4 +613,82 @@ export function contiguousFootprintUnderPoint(
   }
 
   return partsToBuildingGeom(cluster);
+}
+
+/**
+ * Drop line segments whose midpoint lies inside a building footprint so road
+ * centerlines cannot run through extrusions (layer order alone is not enough).
+ */
+export function clipLineCoordsOutsideBuildings(
+  coords: Position[],
+  buildings: Polygon[],
+): Position[][] {
+  if (coords.length < 2 || buildings.length === 0) {
+    return coords.length >= 2 ? [coords] : [];
+  }
+  const inside = (lng: number, lat: number) =>
+    buildings.some((b) => pointInBuildingGeometry(lng, lat, b));
+
+  const chains: Position[][] = [];
+  let cur: Position[] = [];
+  for (let i = 0; i < coords.length - 1; i++) {
+    const a = coords[i]!;
+    const b = coords[i + 1]!;
+    const midLng = (a[0]! + b[0]!) / 2;
+    const midLat = (a[1]! + b[1]!) / 2;
+    // Also drop if either endpoint is deep inside a footprint.
+    const blocked =
+      inside(midLng, midLat) ||
+      (inside(a[0]!, a[1]!) && inside(b[0]!, b[1]!));
+    if (blocked) {
+      if (cur.length >= 2) chains.push(cur);
+      cur = [];
+      continue;
+    }
+    if (cur.length === 0) cur.push(a);
+    cur.push(b);
+  }
+  if (cur.length >= 2) chains.push(cur);
+  return chains;
+}
+
+export function clipTransportFeatureCollection(
+  features: Array<{
+    geometry?: GeoJSON.Geometry | null;
+    properties?: GeoJSON.GeoJsonProperties;
+  }>,
+  buildings: Polygon[],
+): GeoJSON.FeatureCollection {
+  const out: GeoJSON.Feature[] = [];
+  let id = 0;
+  for (const f of features) {
+    const g = f.geometry;
+    if (!g) continue;
+    const props = f.properties ?? {};
+    if (g.type === "LineString") {
+      for (const line of clipLineCoordsOutsideBuildings(
+        g.coordinates as Position[],
+        buildings,
+      )) {
+        out.push({
+          type: "Feature",
+          id: id++,
+          properties: props,
+          geometry: { type: "LineString", coordinates: line },
+        });
+      }
+    } else if (g.type === "MultiLineString") {
+      for (const part of g.coordinates as Position[][]) {
+        for (const line of clipLineCoordsOutsideBuildings(part, buildings)) {
+          out.push({
+            type: "Feature",
+            id: id++,
+            properties: props,
+            geometry: { type: "LineString", coordinates: line },
+          });
+        }
+      }
+    }
+  }
+  return { type: "FeatureCollection", features: out };
 }

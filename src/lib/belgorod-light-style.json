@@ -2,11 +2,11 @@
   "version": 8,
   "name": "Белгород — светлая чистая",
   "metadata": {
-    "belgorod:styleVersion": 9,
+    "belgorod:styleVersion": 10,
     "belgorod:theme": "light-clean",
     "maplibre:copyright": "Derived from OpenFreeMap Positron; data © OpenStreetMap, © OpenMapTiles",
     "belgorod:buildings": "extrusion-road-occlusion-v9",
-    "belgorod:roads": "soft-gray-no-path-no-service",
+    "belgorod:roads": "clipped-outside-buildings",
     "belgorod:labels": "highway-names-under-buildings"
   },
   "sources": {

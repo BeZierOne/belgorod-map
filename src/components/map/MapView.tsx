@@ -26,6 +26,7 @@ import {
   resolveBuildingAt,
 } from "@/lib/buildings-api";
 import {
+  clipTransportFeatureCollection,
   contiguousFootprintUnderPoint,
   explodeBuildingPolygons,
   inflatePolygon,
@@ -250,22 +251,106 @@ export function MapView({ onMapReady }: MapViewProps = {}) {
     }
   }, []);
 
+  /** Hide stock highway line layers once we draw clipped replacements. */
+  const hideStockRoadLines = useCallback((map: Map) => {
+    const style = map.getStyle();
+    for (const l of style?.layers ?? []) {
+      if (l.type !== "line") continue;
+      if (l.id.includes("name") || l.id.includes("label")) continue;
+      if (
+        l.id.includes("highway") ||
+        l.id.includes("road") ||
+        l.id.includes("tunnel") ||
+        (l.id.includes("bridge") && l.id.includes("highway"))
+      ) {
+        try {
+          map.setLayoutProperty(l.id, "visibility", "none");
+        } catch {
+          /* ignore */
+        }
+      }
+    }
+  }, []);
+
   /**
-   * Opaque fill of every basemap footprint above road lines so centerlines
-   * cannot composite through building bases (MapLibre line/extrusion quirk).
+   * Clip transportation centerlines against building footprints and redraw
+   * them so no segment can run through an extrusion.
    */
-  const ensureRoadMask = useCallback(
+  const ensureClippedRoads = useCallback(
     (map: Map) => {
-      let geoms: unknown[] = [];
+      let buildingGeoms: unknown[] = [];
+      let transport: ReturnType<Map["querySourceFeatures"]> = [];
       try {
-        geoms = map
+        buildingGeoms = map
           .querySourceFeatures("openmaptiles", { sourceLayer: "building" })
           .map((f) => f.geometry);
+        transport = map.querySourceFeatures("openmaptiles", {
+          sourceLayer: "transportation",
+        });
       } catch {
         return;
       }
-      const parts = explodeBuildingPolygons(geoms);
-      if (parts.length === 0) return;
+      const parts = explodeBuildingPolygons(buildingGeoms);
+      if (parts.length === 0 || transport.length === 0) return;
+
+      const clipped = clipTransportFeatureCollection(transport, parts);
+      const existing = map.getSource("roads-clipped") as GeoJSONSource | undefined;
+      if (existing) {
+        existing.setData(clipped);
+      } else {
+        map.addSource("roads-clipped", { type: "geojson", data: clipped });
+        const before =
+          (map.getLayer("building-ground") && "building-ground") ||
+          (map.getLayer("building") && "building") ||
+          (map.getLayer("building-road-mask") && "building-road-mask") ||
+          undefined;
+        map.addLayer(
+          {
+            id: "roads-clipped-casing",
+            type: "line",
+            source: "roads-clipped",
+            layout: { "line-cap": "round", "line-join": "round" },
+            paint: {
+              "line-color": "#d4d0c8",
+              "line-width": [
+                "interpolate",
+                ["exponential", 1.4],
+                ["zoom"],
+                13,
+                2,
+                18,
+                10,
+              ],
+              "line-opacity": 0.95,
+            },
+          },
+          before,
+        );
+        map.addLayer(
+          {
+            id: "roads-clipped-inner",
+            type: "line",
+            source: "roads-clipped",
+            layout: { "line-cap": "round", "line-join": "round" },
+            paint: {
+              "line-color": "#c4c0b8",
+              "line-width": [
+                "interpolate",
+                ["exponential", 1.4],
+                ["zoom"],
+                13,
+                1,
+                18,
+                6,
+              ],
+              "line-opacity": 1,
+            },
+          },
+          before,
+        );
+      }
+
+      // Flat extrusion mask as a second line of defense for any leftover strokes.
       const maskFc: GeoJSON.FeatureCollection = {
         type: "FeatureCollection",
         features: parts.map((geometry, i) => ({
@@ -275,18 +360,16 @@ export function MapView({ onMapReady }: MapViewProps = {}) {
           geometry,
         })),
       };
-      const existing = map.getSource("building-road-mask") as
+      const maskSrc = map.getSource("building-road-mask") as
         | GeoJSONSource
         | undefined;
-      if (existing) {
-        existing.setData(maskFc);
+      if (maskSrc) {
+        maskSrc.setData(maskFc);
       } else {
         map.addSource("building-road-mask", {
           type: "geojson",
           data: maskFc,
         });
-        // Flat fill-extrusion (not 2D fill) so pitched road lines are
-        // depth-occluded inside footprints — 2D fills do not join the 3D depth buffer.
         map.addLayer(
           {
             id: "building-road-mask",
@@ -294,7 +377,7 @@ export function MapView({ onMapReady }: MapViewProps = {}) {
             source: "building-road-mask",
             paint: {
               "fill-extrusion-color": "#ebe8e1",
-              "fill-extrusion-height": 0.75,
+              "fill-extrusion-height": 1.25,
               "fill-extrusion-base": 0,
               "fill-extrusion-opacity": 1,
               "fill-extrusion-vertical-gradient": false,
@@ -307,9 +390,11 @@ export function MapView({ onMapReady }: MapViewProps = {}) {
               : undefined,
         );
       }
+
+      hideStockRoadLines(map);
       stackBuildingsAboveRoads(map);
     },
-    [stackBuildingsAboveRoads],
+    [hideStockRoadLines, stackBuildingsAboveRoads],
   );
 
   /**
@@ -431,7 +516,7 @@ export function MapView({ onMapReady }: MapViewProps = {}) {
   const ensureBuildingsLayers = useCallback(
     (map: Map, fc: GeoJSON.FeatureCollection) => {
       buildingsFcRef.current = fc;
-      ensureRoadMask(map);
+      ensureClippedRoads(map);
       stackBuildingsAboveRoads(map);
       const aligned = alignMarkedFootprints(map, fc);
 
@@ -556,7 +641,7 @@ export function MapView({ onMapReady }: MapViewProps = {}) {
       if (hasMarked && !basemapAlignRetryRef.current) {
         basemapAlignRetryRef.current = true;
         map.once("idle", () => {
-          ensureRoadMask(map);
+          ensureClippedRoads(map);
           stackBuildingsAboveRoads(map);
           const latest = buildingsFcRef.current;
           if (!latest) return;
@@ -568,7 +653,7 @@ export function MapView({ onMapReady }: MapViewProps = {}) {
     },
     [
       alignMarkedFootprints,
-      ensureRoadMask,
+      ensureClippedRoads,
       stackBuildingsAboveRoads,
     ],
   );
