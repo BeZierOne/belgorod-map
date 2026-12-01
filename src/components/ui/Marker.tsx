@@ -42,6 +42,10 @@ export function Marker({
           <img
             src={src}
             alt={alt}
+            width={size}
+            height={size}
+            loading="lazy"
+            decoding="async"
             className="size-full object-cover"
             draggable={false}
           />

@@ -60,9 +60,14 @@ function createPhotoMarkerEl(opts: {
   face.setAttribute("aria-hidden", "true");
 
   const img = document.createElement("img");
-  img.src = opts.coverUrl;
   img.alt = "";
   img.draggable = false;
+  img.decoding = "async";
+  // Native lazy: off-viewport map pins skip the network until near view.
+  img.loading = "lazy";
+  img.width = 48;
+  img.height = 48;
+  img.src = opts.coverUrl;
   face.appendChild(img);
   el.appendChild(face);
 

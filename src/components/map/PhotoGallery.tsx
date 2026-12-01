@@ -54,6 +54,22 @@ export function PhotoGallery({
     if (!controlled) setInternal(0);
   }, [photos, controlled]);
 
+  // Light prefetch of adjacent slides (no new deps) so next/prev feel instant
+  // without loading every photo up front.
+  useEffect(() => {
+    if (count < 2) return;
+    const urls = new Set<string>();
+    const prev = photos[(current - 1 + count) % count]?.url;
+    const next = photos[(current + 1) % count]?.url;
+    if (prev) urls.add(prev);
+    if (next) urls.add(next);
+    for (const url of urls) {
+      const img = new window.Image();
+      img.decoding = "async";
+      img.src = url;
+    }
+  }, [photos, current, count]);
+
   if (count === 0) return null;
 
   const photo = photos[current] ?? photos[0];
@@ -67,11 +83,15 @@ export function PhotoGallery({
         className,
       )}
     >
+      {/* Active slide eager; non-active stay out of the DOM (lazy via prefetch only). */}
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img
         key={photo.id}
         src={photo.url}
         alt={photo.caption || alt}
+        loading="eager"
+        decoding="async"
+        fetchPriority="high"
         className={cn("size-full object-cover", multi && "gallery-slide")}
       />
 
