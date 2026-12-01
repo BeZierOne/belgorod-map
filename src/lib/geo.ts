@@ -51,6 +51,8 @@ export function buildingsToFeatureCollection(
       centroidLat: b.centroidLat,
       centroidLng: b.centroidLng,
       photoCount,
+      // Explicit flag for MapLibre filters (avoid to-number edge cases).
+      hasMarker: photoCount > 0,
     };
     if (b.name) properties.name = b.name;
     if (b.coverUrl) properties.coverUrl = b.coverUrl;

@@ -185,50 +185,92 @@ export function MapView({ onMapReady }: MapViewProps = {}) {
       const source = map.getSource("buildings") as GeoJSONSource | undefined;
       if (source) {
         source.setData(fc);
-        return;
+      } else {
+        map.addSource("buildings", {
+          type: "geojson",
+          data: fc,
+          promoteId: "id",
+        });
       }
-      map.addSource("buildings", {
-        type: "geojson",
-        data: fc,
-        promoteId: "id",
-      });
-      // Black extrusion only when a photo marker exists. Unmarked stay default
-      // basemap gray; clicks use basemap `building` + resolve API.
-      map.addLayer({
-        id: "buildings-fill",
-        type: "fill-extrusion",
-        source: "buildings",
-        filter: [">", ["to-number", ["get", "photoCount"]], 0],
-        paint: {
-          "fill-extrusion-color": "#100f0e",
-          "fill-extrusion-height": [
-            "interpolate",
-            ["linear"],
-            ["zoom"],
-            13,
-            0,
-            14.5,
-            10,
-            16,
-            18,
-          ],
-          "fill-extrusion-opacity": 0.92,
-          "fill-extrusion-vertical-gradient": true,
-        },
-      });
-      // Outline kept for hit-layer list compatibility; hidden (marker paint is extrusion).
-      map.addLayer({
-        id: "buildings-outline",
-        type: "line",
-        source: "buildings",
-        filter: [">", ["to-number", ["get", "photoCount"]], 0],
-        layout: { visibility: "none" },
-        paint: {
-          "line-color": "#000000",
-          "line-width": 1,
-          "line-opacity": 0,
-        },
-      });
+
+      // Solid black extrusion ONLY for buildings with a photo marker.
+      // Unmarked footprints stay the light basemap gray (no orange/peach overlay).
+      const markedFilter: maplibregl.FilterSpecification = [
+        "any",
+        ["==", ["get", "hasMarker"], true],
+        [">", ["to-number", ["coalesce", ["get", "photoCount"], 0]], 0],
+      ];
+      const markedPaint = {
+        "fill-extrusion-color": "#000000",
+        "fill-extrusion-height": 22,
+        "fill-extrusion-base": 0,
+        "fill-extrusion-opacity": 1,
+        // Gradient washes roofs toward gray — keep solid black.
+        "fill-extrusion-vertical-gradient": false,
+      } as const;
+
+      if (map.getLayer("buildings-fill")) {
+        map.setFilter("buildings-fill", markedFilter);
+        map.setPaintProperty(
+          "buildings-fill",
+          "fill-extrusion-color",
+          markedPaint["fill-extrusion-color"],
+        );
+        map.setPaintProperty(
+          "buildings-fill",
+          "fill-extrusion-height",
+          markedPaint["fill-extrusion-height"],
+        );
+        map.setPaintProperty(
+          "buildings-fill",
+          "fill-extrusion-base",
+          markedPaint["fill-extrusion-base"],
+        );
+        map.setPaintProperty(
+          "buildings-fill",
+          "fill-extrusion-opacity",
+          markedPaint["fill-extrusion-opacity"],
+        );
+        map.setPaintProperty(
+          "buildings-fill",
+          "fill-extrusion-vertical-gradient",
+          markedPaint["fill-extrusion-vertical-gradient"],
+        );
+      } else {
+        map.addLayer({
+          id: "buildings-fill",
+          type: "fill-extrusion",
+          source: "buildings",
+          filter: markedFilter,
+          paint: { ...markedPaint },
+        });
+      }
+
+      // Keep id for hit-layer list; never paint unmarked buildings.
+      if (!map.getLayer("buildings-outline")) {
+        map.addLayer({
+          id: "buildings-outline",
+          type: "line",
+          source: "buildings",
+          filter: markedFilter,
+          layout: { visibility: "none" },
+          paint: {
+            "line-color": "#000000",
+            "line-width": 1,
+            "line-opacity": 0,
+          },
+        });
+      } else {
+        map.setFilter("buildings-outline", markedFilter);
+      }
+
+      // Above basemap extrusions / labels so black reads clearly under the pin.
+      try {
+        map.moveLayer("buildings-fill");
+        if (map.getLayer("buildings-outline")) map.moveLayer("buildings-outline");
+      } catch {
+        /* layer order best-effort */
+      }
     },
     [],
   );
