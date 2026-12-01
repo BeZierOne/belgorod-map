@@ -2,6 +2,139 @@ import type { Feature, FeatureCollection, Polygon, MultiPolygon, Position } from
 
 export type BuildingGeom = Polygon | MultiPolygon;
 
+/** Soft pad around Belgorod (matches map maxBounds). */
+export const BELGOROD_GEO_BOUNDS = {
+  west: 36.4,
+  south: 50.48,
+  east: 36.78,
+  north: 50.7,
+} as const;
+
+const MAX_BUILDING_VERTICES = 128;
+/** ~1.1 km at Belgorod latitudes — rejects city-scale junk polygons. */
+const MAX_EXTENT_DEG = 0.01;
+
+export type GeometryValidation =
+  | { ok: true; geometry: BuildingGeom }
+  | { ok: false; error: string };
+
+function isFinitePos(p: unknown): p is Position {
+  return (
+    Array.isArray(p) &&
+    p.length >= 2 &&
+    typeof p[0] === "number" &&
+    typeof p[1] === "number" &&
+    Number.isFinite(p[0]) &&
+    Number.isFinite(p[1])
+  );
+}
+
+function ringClosed(ring: Position[]): boolean {
+  if (ring.length < 4) return false;
+  const a = ring[0]!;
+  const b = ring[ring.length - 1]!;
+  return a[0] === b[0] && a[1] === b[1];
+}
+
+function countRingVertices(ring: Position[]): number {
+  // Closed rings repeat the first point — count unique corners.
+  return Math.max(0, ring.length - 1);
+}
+
+function ringExtentOk(ring: Position[]): boolean {
+  let minX = Infinity;
+  let minY = Infinity;
+  let maxX = -Infinity;
+  let maxY = -Infinity;
+  for (const p of ring) {
+    minX = Math.min(minX, p[0]!);
+    maxX = Math.max(maxX, p[0]!);
+    minY = Math.min(minY, p[1]!);
+    maxY = Math.max(maxY, p[1]!);
+  }
+  return maxX - minX <= MAX_EXTENT_DEG && maxY - minY <= MAX_EXTENT_DEG;
+}
+
+function pointInBelgorod(lng: number, lat: number): boolean {
+  return (
+    lng >= BELGOROD_GEO_BOUNDS.west &&
+    lng <= BELGOROD_GEO_BOUNDS.east &&
+    lat >= BELGOROD_GEO_BOUNDS.south &&
+    lat <= BELGOROD_GEO_BOUNDS.north
+  );
+}
+
+/**
+ * Validate guest-supplied building footprints before persisting.
+ * Rejects open rings, huge vertex counts, non-finite coords, and out-of-city shapes.
+ */
+export function validateBuildingGeometry(raw: unknown): GeometryValidation {
+  if (!raw || typeof raw !== "object") {
+    return { ok: false, error: "Некорректная геометрия" };
+  }
+  const type = (raw as { type?: string }).type;
+  const coordinates = (raw as { coordinates?: unknown }).coordinates;
+
+  if (type !== "Polygon" && type !== "MultiPolygon") {
+    return { ok: false, error: "Ожидается Polygon или MultiPolygon" };
+  }
+  if (!Array.isArray(coordinates) || coordinates.length === 0) {
+    return { ok: false, error: "Пустая геометрия" };
+  }
+
+  let vertices = 0;
+  const walkRing = (ring: unknown): string | null => {
+    if (!Array.isArray(ring) || ring.length < 4) {
+      return "Кольцо полигона слишком короткое";
+    }
+    const positions: Position[] = [];
+    for (const p of ring) {
+      if (!isFinitePos(p)) return "Координаты должны быть числами";
+      positions.push([p[0], p[1]]);
+    }
+    if (!ringClosed(positions)) return "Кольцо полигона должно быть замкнуто";
+    if (!ringExtentOk(positions)) return "Геометрия слишком большая";
+    vertices += countRingVertices(positions);
+    if (vertices > MAX_BUILDING_VERTICES) {
+      return "Слишком много вершин";
+    }
+    return null;
+  };
+
+  if (type === "Polygon") {
+    for (const ring of coordinates) {
+      const err = walkRing(ring);
+      if (err) return { ok: false, error: err };
+    }
+    const geom = raw as BuildingGeom;
+    const c = geometryCentroid(geom);
+    if (!pointInBelgorod(c.lng, c.lat)) {
+      return { ok: false, error: "Геометрия вне Белгорода" };
+    }
+    return { ok: true, geometry: geom };
+  }
+
+  for (const polygon of coordinates) {
+    if (!Array.isArray(polygon) || polygon.length === 0) {
+      return { ok: false, error: "Пустой MultiPolygon" };
+    }
+    for (const ring of polygon) {
+      const err = walkRing(ring);
+      if (err) return { ok: false, error: err };
+    }
+  }
+  const geom = raw as BuildingGeom;
+  const c = geometryCentroid(geom);
+  if (!pointInBelgorod(c.lng, c.lat)) {
+    return { ok: false, error: "Геометрия вне Белгорода" };
+  }
+  return { ok: true, geometry: geom };
+}
+
+export function isPointInBelgorod(lng: number, lat: number): boolean {
+  return pointInBelgorod(lng, lat);
+}
+
 export function ringCentroid(ring: Position[]): { lat: number; lng: number } {
   let area = 0;
   let cx = 0;

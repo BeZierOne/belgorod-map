@@ -56,6 +56,8 @@ export async function GET(req: Request) {
 
   // When filtering by tags, only fetch buildings that have at least one matching photo (OR).
   // Cover = first matching photo; photoCount via filtered relation ids (select id only).
+  // Hard cap so unbounded guest creates cannot blow up the GeoJSON response.
+  const MAX_BUILDINGS = 2_000;
   const buildings = await prisma.building.findMany({
     where: {
       ...(centroidWhere ?? {}),
@@ -79,6 +81,7 @@ export async function GET(req: Request) {
         select: { id: true },
       },
     },
+    take: MAX_BUILDINGS,
   });
 
   const fc = buildingsToFeatureCollection(

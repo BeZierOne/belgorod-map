@@ -1,8 +1,9 @@
 /**
  * Seed Building rows from the offline Belgorod fixture (no network).
+ * Prefers plain JSON so security review can inspect contents; accepts legacy .gz.
  */
 import { PrismaClient } from "@prisma/client";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { gunzipSync } from "node:zlib";
 
@@ -20,13 +21,25 @@ type FixtureBuilding = {
   osmId: string | null;
 };
 
-async function main() {
+function loadFixture(): FixtureBuilding[] {
+  const jsonPath = resolve("data/fixtures/belgorod-buildings.json");
   const gzPath = resolve("data/fixtures/belgorod-buildings.json.gz");
-  const payload = JSON.parse(
-    gunzipSync(readFileSync(gzPath)).toString("utf8"),
-  ) as { buildings: FixtureBuilding[] };
 
-  const buildings = payload.buildings ?? [];
+  let raw: string;
+  if (existsSync(jsonPath)) {
+    raw = readFileSync(jsonPath, "utf8");
+  } else if (existsSync(gzPath)) {
+    raw = gunzipSync(readFileSync(gzPath)).toString("utf8");
+  } else {
+    throw new Error("Missing data/fixtures/belgorod-buildings.json");
+  }
+
+  const payload = JSON.parse(raw) as { buildings: FixtureBuilding[] };
+  return payload.buildings ?? [];
+}
+
+async function main() {
+  const buildings = loadFixture();
   if (buildings.length === 0) {
     throw new Error("Fixture contains no buildings");
   }
