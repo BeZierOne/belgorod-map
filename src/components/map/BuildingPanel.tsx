@@ -86,12 +86,15 @@ export function BuildingPanel({
   onChanged,
   /** Known cover from map markers — reserves photo frame while detail loads. */
   coverHint = null,
+  /** Open gallery on this photo (from map bubble click). */
+  focusPhotoId = null,
 }: {
   buildingId: string;
   tags: Tag[];
   onClose: () => void;
   onChanged: () => void;
   coverHint?: string | null;
+  focusPhotoId?: string | null;
 }) {
   const { data: session } = useSession();
   const isTeam = Boolean((session?.user as { isTeam?: boolean })?.isTeam);
@@ -129,8 +132,15 @@ export function BuildingPanel({
       if (!res.ok) throw new Error("Не удалось загрузить");
       const json = (await res.json()) as BuildingDetail;
       setData(json);
-      setPhotoIndex((i) =>
-        json.photos.length ? Math.min(i, json.photos.length - 1) : 0,
+      const focusIdx = focusPhotoId
+        ? json.photos.findIndex((p) => p.id === focusPhotoId)
+        : -1;
+      setPhotoIndex(
+        focusIdx >= 0
+          ? focusIdx
+          : json.photos.length
+            ? 0
+            : 0,
       );
       return json;
     } catch (e) {
@@ -155,6 +165,13 @@ export function BuildingPanel({
     void load();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [buildingId]);
+
+  // Jump gallery when opened from a photo bubble (same or new building).
+  useEffect(() => {
+    if (!data || !focusPhotoId) return;
+    const idx = data.photos.findIndex((p) => p.id === focusPhotoId);
+    if (idx >= 0) setPhotoIndex(idx);
+  }, [focusPhotoId, data]);
 
   // Enter animation on mount / building change
   useEffect(() => {

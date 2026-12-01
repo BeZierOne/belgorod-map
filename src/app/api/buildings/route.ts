@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getSession, isTeamEmail } from "@/lib/auth";
 import { buildingsToFeatureCollection } from "@/lib/geo";
-import { photoMediaUrl } from "@/lib/storage";
+import { photoPublicUrl } from "@/lib/photo-url";
 import { PhotoVisibility } from "@prisma/client";
 
 export const dynamic = "force-dynamic";
@@ -20,7 +20,7 @@ function parseBbox(
 
 /**
  * GET /api/buildings?tags=slug1,slug2&bbox=west,south,east,north
- * Multi-select OR: building appears if any of its (visible) photos has any listed tag.
+ * Multi-select OR: building appears if any linked (visible) photo has any listed tag.
  * Empty / omitted tags → all buildings. Optional bbox filters by centroid.
  */
 export async function GET(req: Request) {
@@ -54,18 +54,16 @@ export async function GET(req: Request) {
       }
     : undefined;
 
-  // When filtering by tags, only fetch buildings that have at least one matching photo (OR).
-  // Cover = first matching photo; photoCount via filtered relation ids (select id only).
-  // Hard cap so unbounded guest creates cannot blow up the GeoJSON response.
   const MAX_BUILDINGS = 2_000;
   const buildings = await prisma.building.findMany({
     where: {
       ...(centroidWhere ?? {}),
       ...(tagSlugs.length > 0
         ? {
-            photos: {
-              some: photoWhere,
-            },
+            OR: [
+              { photos: { some: photoWhere } },
+              { photoLinks: { some: { photo: photoWhere } } },
+            ],
           }
         : {}),
     },
@@ -79,26 +77,35 @@ export async function GET(req: Request) {
       photos: {
         where: photoWhere,
         orderBy: [{ order: "asc" }, { createdAt: "asc" }],
-        select: { id: true },
+        select: { id: true, url: true },
+      },
+      photoLinks: {
+        where: { photo: photoWhere },
+        select: { photo: { select: { id: true, url: true } } },
       },
     },
     take: MAX_BUILDINGS,
   });
 
   const fc = buildingsToFeatureCollection(
-    buildings.map((b) => ({
-      id: b.id,
-      name: b.name,
-      year: b.year,
-      geometry: b.geometry,
-      centroidLat: b.centroidLat,
-      centroidLng: b.centroidLng,
-      photoCount: b.photos.length,
-      coverUrl: b.photos[0] ? photoMediaUrl(b.photos[0].id) : null,
-    })),
+    buildings.map((b) => {
+      const byId = new Map<string, { id: string; url: string }>();
+      for (const p of b.photos) byId.set(p.id, p);
+      for (const link of b.photoLinks) byId.set(link.photo.id, link.photo);
+      const photos = [...byId.values()];
+      return {
+        id: b.id,
+        name: b.name,
+        year: b.year,
+        geometry: b.geometry,
+        centroidLat: b.centroidLat,
+        centroidLng: b.centroidLng,
+        photoCount: photos.length,
+        coverUrl: photos[0] ? photoPublicUrl(photos[0]) : null,
+      };
+    }),
   );
 
-  // Browser can reuse briefly; Vary so team vs guest never share a wrong body.
   const headers: HeadersInit = {
     "Cache-Control": "private, max-age=30, stale-while-revalidate=120",
     Vary: "Cookie",

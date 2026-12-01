@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getSession, isTeamEmail, requireTeam } from "@/lib/auth";
-import { photoMediaUrl } from "@/lib/storage";
+import { photoPublicUrl } from "@/lib/photo-url";
 import { PhotoVisibility } from "@prisma/client";
 import { z } from "zod";
 
@@ -13,14 +13,24 @@ export async function GET(_req: Request, ctx: Ctx) {
   const { id } = await ctx.params;
   const session = await getSession();
   const isTeam = isTeamEmail(session?.user?.email);
+  const visibilityWhere = isTeam
+    ? undefined
+    : { visibility: PhotoVisibility.public };
 
   const building = await prisma.building.findUnique({
     where: { id },
     include: {
       photos: {
-        where: isTeam ? undefined : { visibility: PhotoVisibility.public },
+        where: visibilityWhere,
         orderBy: [{ order: "asc" }, { createdAt: "asc" }],
         include: { tags: { include: { tag: true } } },
+      },
+      photoLinks: {
+        include: {
+          photo: {
+            include: { tags: { include: { tag: true } } },
+          },
+        },
       },
     },
   });
@@ -29,13 +39,33 @@ export async function GET(_req: Request, ctx: Ctx) {
     return NextResponse.json({ error: "Не найдено" }, { status: 404 });
   }
 
-  return NextResponse.json({
-    ...building,
-    photos: building.photos.map((p) => ({
+  // Merge legacy 1:N photos + M2M links (dedupe by id).
+  const byId = new Map<
+    string,
+    (typeof building.photos)[number] & { tags: { tag: { id: string; slug: string; nameRu: string } }[] }
+  >();
+  for (const p of building.photos) {
+    byId.set(p.id, p);
+  }
+  for (const link of building.photoLinks) {
+    const p = link.photo;
+    if (!isTeam && p.visibility !== PhotoVisibility.public) continue;
+    if (!byId.has(p.id)) byId.set(p.id, p);
+  }
+
+  const photos = [...byId.values()]
+    .sort((a, b) => a.order - b.order || a.createdAt.getTime() - b.createdAt.getTime())
+    .map((p) => ({
       ...p,
-      url: photoMediaUrl(p.id),
+      url: photoPublicUrl(p),
       tags: p.tags.map((t) => t.tag),
-    })),
+    }));
+
+  const { photoLinks: _links, photos: _legacy, ...rest } = building;
+
+  return NextResponse.json({
+    ...rest,
+    photos,
     isTeam,
   });
 }
