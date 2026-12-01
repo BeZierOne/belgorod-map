@@ -210,6 +210,7 @@ export function MapView({ onMapReady }: MapViewProps = {}) {
         if (l.type !== "line" && l.type !== "fill") return false;
         if (l.id.includes("name") || l.id.includes("label")) return false;
         if (l.id.startsWith("building")) return false;
+        if (l.id.startsWith("roads-clipped")) return false;
         return (
           l.id.includes("highway") ||
           l.id.includes("road") ||
@@ -246,6 +247,16 @@ export function MapView({ onMapReady }: MapViewProps = {}) {
         if (!map.getLayer(id) || !roadBefore) continue;
         map.moveLayer(id, roadBefore);
       }
+      // Park clipped roads under the building stack (and keep them visible).
+      for (const id of ["roads-clipped-casing", "roads-clipped-inner"]) {
+        if (!map.getLayer(id) || !roadBefore) continue;
+        try {
+          map.setLayoutProperty(id, "visibility", "visible");
+          map.moveLayer(id, roadBefore);
+        } catch {
+          /* ignore */
+        }
+      }
     } catch {
       /* best-effort */
     }
@@ -257,6 +268,8 @@ export function MapView({ onMapReady }: MapViewProps = {}) {
     for (const l of style?.layers ?? []) {
       if (l.type !== "line") continue;
       if (l.id.includes("name") || l.id.includes("label")) continue;
+      // Keep our clipped replacements visible.
+      if (l.id.startsWith("roads-clipped")) continue;
       if (
         l.id.includes("highway") ||
         l.id.includes("road") ||
