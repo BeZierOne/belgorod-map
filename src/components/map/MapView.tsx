@@ -14,10 +14,14 @@ import {
 import { TagFilter } from "./TagFilter";
 import { MapHeader } from "./MapHeader";
 import { BuildingPanel } from "./BuildingPanel";
+import { SiteLoadOverlay } from "./SiteLoadOverlay";
 import { useSession } from "next-auth/react";
 
 /** Temporary hide for «режим команды» hint under tags. Set true to restore. */
 const SHOW_TEAM_MODE_HINT = false;
+
+/** Max time the site load overlay may stay up before forced dismiss. */
+const SITE_LOAD_MAX_MS = 8000;
 
 type Tag = { id: string; slug: string; nameRu: string };
 
@@ -86,8 +90,21 @@ export function MapView() {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [ready, setReady] = useState(false);
   const [status, setStatus] = useState("Загрузка карты…");
+  /** First buildings fetch finished (ok or error) — for load overlay. */
+  const [buildingsSettled, setBuildingsSettled] = useState(false);
+  const [bootTimedOut, setBootTimedOut] = useState(false);
+  const [loadPhase, setLoadPhase] = useState<"loading" | "exiting" | "done">(
+    "loading",
+  );
+  const initialBuildingsDone = useRef(false);
 
   selectedIdRef.current = selectedId;
+
+  const markBuildingsSettled = useCallback(() => {
+    if (initialBuildingsDone.current) return;
+    initialBuildingsDone.current = true;
+    setBuildingsSettled(true);
+  }, []);
 
   const clearMarkers = () => {
     markersRef.current.forEach((m) => m.marker.remove());
@@ -113,6 +130,7 @@ export function MapView() {
       fc = (await res.json()) as GeoJSON.FeatureCollection;
     } catch {
       setStatus("Карта без данных зданий");
+      markBuildingsSettled();
       return;
     }
 
@@ -213,7 +231,8 @@ export function MapView() {
         ? ` · теги: ${selectedTags.join(", ")}`
         : "";
     setStatus(`${fc.features?.length ?? 0} зданий${tagHint}`);
-  }, [selectedTags, selectBuilding]);
+    markBuildingsSettled();
+  }, [selectedTags, selectBuilding, markBuildingsSettled]);
 
   // Sync selected ring without reloading GeoJSON
   useEffect(() => {
@@ -278,34 +297,63 @@ export function MapView() {
     if (ready) void loadBuildings();
   }, [ready, loadBuildings]);
 
+  // Safety: never leave the load overlay up forever
+  useEffect(() => {
+    const t = window.setTimeout(() => setBootTimedOut(true), SITE_LOAD_MAX_MS);
+    return () => window.clearTimeout(t);
+  }, []);
+
+  const bootReady =
+    bootTimedOut || (ready && buildingsSettled);
+
+  useEffect(() => {
+    if (loadPhase !== "loading" || !bootReady) return;
+    setLoadPhase("exiting");
+  }, [bootReady, loadPhase]);
+
+  const shellRevealed = loadPhase === "exiting" || loadPhase === "done";
+
   return (
     <div className="relative h-[100dvh] w-full overflow-hidden bg-[#1a1610]">
-      <div className="absolute inset-0">
+      <div
+        className={`site-shell-map absolute inset-0 ${shellRevealed ? "is-revealed" : ""}`}
+      >
         <div ref={mapContainer} className="h-full w-full" />
       </div>
 
-      <MapHeader isTeam={isTeam} status={status} />
+      <div
+        className={`site-shell-chrome pointer-events-none absolute inset-0 z-10 ${shellRevealed ? "is-revealed" : ""}`}
+      >
+        <MapHeader isTeam={isTeam} status={status} />
 
-      <div className="pointer-events-none absolute bottom-4 left-4 z-10">
-        <TagFilter
-          tags={tags}
-          selected={selectedTags}
-          onChange={setSelectedTags}
-        />
-        {/* Temporary hide — restore by setting SHOW_TEAM_MODE_HINT = true */}
-        {SHOW_TEAM_MODE_HINT && isTeam && (
-          <p className="pointer-events-none mt-2 text-xs text-[#100f0e]/80 drop-shadow-[0_1px_2px_rgba(255,255,255,0.8)]">
-            Режим команды: клик по контуру здания → загрузка фото и тегов
-          </p>
+        <div className="pointer-events-none absolute bottom-4 left-4">
+          <TagFilter
+            tags={tags}
+            selected={selectedTags}
+            onChange={setSelectedTags}
+          />
+          {/* Temporary hide — restore by setting SHOW_TEAM_MODE_HINT = true */}
+          {SHOW_TEAM_MODE_HINT && isTeam && (
+            <p className="pointer-events-none mt-2 text-xs text-[#100f0e]/80 drop-shadow-[0_1px_2px_rgba(255,255,255,0.8)]">
+              Режим команды: клик по контуру здания → загрузка фото и тегов
+            </p>
+          )}
+        </div>
+
+        {selectedId && (
+          <BuildingPanel
+            buildingId={selectedId}
+            tags={tags}
+            onClose={() => setSelectedId(null)}
+            onChanged={() => void loadBuildings()}
+          />
         )}
       </div>
 
-      {selectedId && (
-        <BuildingPanel
-          buildingId={selectedId}
-          tags={tags}
-          onClose={() => setSelectedId(null)}
-          onChanged={() => void loadBuildings()}
+      {loadPhase !== "done" && (
+        <SiteLoadOverlay
+          exiting={loadPhase === "exiting"}
+          onExited={() => setLoadPhase("done")}
         />
       )}
 
