@@ -2,10 +2,10 @@
   "version": 8,
   "name": "Белгород — светлая чистая",
   "metadata": {
-    "belgorod:styleVersion": 8,
+    "belgorod:styleVersion": 9,
     "belgorod:theme": "light-clean",
     "maplibre:copyright": "Derived from OpenFreeMap Positron; data © OpenStreetMap, © OpenMapTiles",
-    "belgorod:buildings": "fill-extrusion-above-roads-v4",
+    "belgorod:buildings": "extrusion-road-occlusion-v9",
     "belgorod:roads": "soft-gray-no-path-no-service",
     "belgorod:labels": "highway-names-under-buildings"
   },
@@ -1531,14 +1531,16 @@
     },
     {
       "id": "building-ground",
-      "type": "fill",
+      "type": "fill-extrusion",
       "source": "openmaptiles",
       "source-layer": "building",
       "minzoom": 12,
       "paint": {
-        "fill-color": "#ebe8e1",
-        "fill-opacity": 1,
-        "fill-outline-color": "#ebe8e1"
+        "fill-extrusion-color": "#ebe8e1",
+        "fill-extrusion-height": 0.5,
+        "fill-extrusion-base": 0,
+        "fill-extrusion-opacity": 1,
+        "fill-extrusion-vertical-gradient": false
       }
     },
     {

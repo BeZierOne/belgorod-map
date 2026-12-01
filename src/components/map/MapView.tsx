@@ -285,15 +285,19 @@ export function MapView({ onMapReady }: MapViewProps = {}) {
           type: "geojson",
           data: maskFc,
         });
+        // Flat fill-extrusion (not 2D fill) so pitched road lines are
+        // depth-occluded inside footprints — 2D fills do not join the 3D depth buffer.
         map.addLayer(
           {
             id: "building-road-mask",
-            type: "fill",
+            type: "fill-extrusion",
             source: "building-road-mask",
             paint: {
-              "fill-color": "#ebe8e1",
-              "fill-opacity": 1,
-              "fill-outline-color": "#ebe8e1",
+              "fill-extrusion-color": "#ebe8e1",
+              "fill-extrusion-height": 0.75,
+              "fill-extrusion-base": 0,
+              "fill-extrusion-opacity": 1,
+              "fill-extrusion-vertical-gradient": false,
             },
           },
           map.getLayer("building-ground")

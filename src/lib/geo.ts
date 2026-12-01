@@ -532,19 +532,85 @@ export function partsToBuildingGeom(parts: Polygon[]): BuildingGeom {
   };
 }
 
+/** Min distance² from point to ring edges/vertices in deg space. */
+function pointToRingDist2(lng: number, lat: number, ring: Position[]): number {
+  let best = Infinity;
+  for (let i = 0; i < ring.length - 1; i++) {
+    const a = ring[i]!;
+    const b = ring[i + 1]!;
+    best = Math.min(
+      best,
+      pointToSegDist2(lng, lat, a[0]!, a[1]!, b[0]!, b[1]!),
+    );
+  }
+  return best;
+}
+
+function polygonCentroid(polygon: Polygon): { lng: number; lat: number } {
+  return ringCentroid(polygon.coordinates[0]!);
+}
+
 /**
- * Under a marker: take the seed footprint, then union all contiguous basemap
- * parts that touch it (same visual OSM building / block wing).
+ * Under a marker: seed polygon + touching flood-fill + nearby parts within
+ * `radiusMeters` (covers L-shaped blocks with small courtyard gaps).
  */
 export function contiguousFootprintUnderPoint(
   lng: number,
   lat: number,
   basemapGeometries: unknown[],
+  opts?: { radiusMeters?: number },
 ): BuildingGeom | null {
   const parts = explodeBuildingPolygons(basemapGeometries);
   const seed =
     parts.find((p) => pointInBuildingGeometry(lng, lat, p)) ?? null;
   if (!seed) return null;
+
   const cluster = growContiguousBuildingParts(seed, parts);
+  const inCluster = new Set(cluster);
+  const radiusMeters = opts?.radiusMeters ?? 8;
+  const { dLng, dLat } = degGap(radiusMeters, lat);
+  const thresh2 = Math.max(dLng, dLat) * Math.max(dLng, dLat);
+  const seedArea = Math.max(polygonAreaDeg2(seed), 1e-14);
+  const maxArea = seedArea * 64;
+  let area = cluster.reduce((s, p) => s + polygonAreaDeg2(p), 0);
+
+  let grew = true;
+  while (grew && cluster.length < 48) {
+    grew = false;
+    for (const cand of parts) {
+      if (inCluster.has(cand)) continue;
+      const c = polygonCentroid(cand);
+      const near =
+        pointToRingDist2(c.lng, c.lat, seed.coordinates[0]!) <= thresh2 ||
+        pointToRingDist2(lng, lat, cand.coordinates[0]!) <= thresh2 ||
+        (Math.abs(c.lng - lng) <= dLng && Math.abs(c.lat - lat) <= dLat);
+      if (!near) continue;
+      let ok = false;
+      for (const part of cluster) {
+        if (polygonsTouchOrNear(part, cand, radiusMeters)) {
+          ok = true;
+          break;
+        }
+        const pc = polygonCentroid(part);
+        if (
+          pointToRingDist2(c.lng, c.lat, part.coordinates[0]!) <= thresh2 ||
+          (Math.abs(c.lng - pc.lng) <= dLng &&
+            Math.abs(c.lat - pc.lat) <= dLat)
+        ) {
+          ok = true;
+          break;
+        }
+      }
+      if (!ok) continue;
+      const next = area + polygonAreaDeg2(cand);
+      if (next > maxArea) continue;
+      cluster.push(cand);
+      inCluster.add(cand);
+      area = next;
+      grew = true;
+      if (cluster.length >= 48) break;
+    }
+  }
+
   return partsToBuildingGeom(cluster);
 }
