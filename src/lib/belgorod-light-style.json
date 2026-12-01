@@ -2,11 +2,11 @@
   "version": 8,
   "name": "Белгород — светлая чистая",
   "metadata": {
-    "belgorod:styleVersion": 5,
+    "belgorod:styleVersion": 6,
     "belgorod:theme": "light-clean",
     "maplibre:copyright": "Derived from OpenFreeMap Positron; data © OpenStreetMap, © OpenMapTiles",
-    "belgorod:buildings": "fill-extrusion-above-roads",
-    "belgorod:roads": "soft-gray-v3"
+    "belgorod:buildings": "fill-extrusion-above-roads-v2",
+    "belgorod:roads": "soft-gray-no-path"
   },
   "sources": {
     "openmaptiles": {
@@ -497,57 +497,6 @@
           1,
           17,
           4
-        ]
-      }
-    },
-    {
-      "id": "highway_path",
-      "type": "line",
-      "source": "openmaptiles",
-      "source-layer": "transportation",
-      "filter": [
-        "all",
-        [
-          "match",
-          [
-            "geometry-type"
-          ],
-          [
-            "LineString",
-            "MultiLineString"
-          ],
-          true,
-          false
-        ],
-        [
-          "==",
-          [
-            "get",
-            "class"
-          ],
-          "path"
-        ]
-      ],
-      "layout": {
-        "line-cap": "round",
-        "line-join": "round"
-      },
-      "paint": {
-        "line-color": "#c8c5be",
-        "line-opacity": 0.9,
-        "line-width": [
-          "interpolate",
-          [
-            "exponential",
-            1.2
-          ],
-          [
-            "zoom"
-          ],
-          13,
-          0.8,
-          20,
-          8
         ]
       }
     },
@@ -1434,6 +1383,18 @@
       }
     },
     {
+      "id": "building-ground",
+      "type": "fill",
+      "source": "openmaptiles",
+      "source-layer": "building",
+      "minzoom": 12,
+      "paint": {
+        "fill-color": "#ebe8e1",
+        "fill-opacity": 1,
+        "fill-outline-color": "#ebe8e1"
+      }
+    },
+    {
       "id": "building",
       "type": "fill-extrusion",
       "source": "openmaptiles",
@@ -1441,24 +1402,36 @@
       "minzoom": 12,
       "paint": {
         "fill-extrusion-color": [
-          "interpolate",
+          "case",
           [
-            "linear"
-          ],
-          [
-            "coalesce",
+            "boolean",
             [
-              "get",
-              "render_height"
+              "feature-state",
+              "marked"
             ],
-            10
+            false
           ],
-          0,
-          "#ebe8e1",
-          20,
-          "#e0ddd4",
-          45,
-          "#d4d0c6"
+          "#000000",
+          [
+            "interpolate",
+            [
+              "linear"
+            ],
+            [
+              "coalesce",
+              [
+                "get",
+                "render_height"
+              ],
+              10
+            ],
+            0,
+            "#ebe8e1",
+            20,
+            "#e0ddd4",
+            45,
+            "#d4d0c6"
+          ]
         ],
         "fill-extrusion-height": [
           "interpolate",
@@ -1502,7 +1475,7 @@
           0
         ],
         "fill-extrusion-opacity": 1,
-        "fill-extrusion-vertical-gradient": true
+        "fill-extrusion-vertical-gradient": false
       },
       "filter": [
         "!=",

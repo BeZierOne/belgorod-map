@@ -198,3 +198,84 @@ export function buildingsToFeatureCollection(
   });
   return { type: "FeatureCollection", features };
 }
+
+/** Ray-cast point-in-ring (lng/lat). Ring may be open or closed. */
+function pointInRing(lng: number, lat: number, ring: Position[]): boolean {
+  let inside = false;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const xi = ring[i]![0]!;
+    const yi = ring[i]![1]!;
+    const xj = ring[j]![0]!;
+    const yj = ring[j]![1]!;
+    const intersect =
+      yi > lat !== yj > lat &&
+      lng < ((xj - xi) * (lat - yi)) / (yj - yi + Number.EPSILON) + xi;
+    if (intersect) inside = !inside;
+  }
+  return inside;
+}
+
+/** True when lng/lat lies inside a Polygon or MultiPolygon. */
+export function pointInBuildingGeometry(
+  lng: number,
+  lat: number,
+  geometry: unknown,
+): boolean {
+  if (!geometry || typeof geometry !== "object") return false;
+  const g = geometry as { type?: string; coordinates?: unknown };
+  if (g.type === "Polygon" && Array.isArray(g.coordinates)) {
+    const ring = g.coordinates[0] as Position[] | undefined;
+    return Boolean(ring && pointInRing(lng, lat, ring));
+  }
+  if (g.type === "MultiPolygon" && Array.isArray(g.coordinates)) {
+    for (const poly of g.coordinates as Position[][][]) {
+      const ring = poly?.[0];
+      if (ring && pointInRing(lng, lat, ring)) return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * Prefer the OpenMapTiles footprint that contains the marker centroid so black
+ * paint covers the full basemap extrusion (OMT often merges OSM building parts).
+ */
+export function preferBasemapFootprint(
+  feature: Feature,
+  basemapGeometries: unknown[],
+): Feature {
+  const props = (feature.properties ?? {}) as {
+    hasMarker?: boolean;
+    photoCount?: number;
+    centroidLng?: number;
+    centroidLat?: number;
+  };
+  const marked =
+    props.hasMarker === true ||
+    (typeof props.photoCount === "number" && props.photoCount > 0);
+  if (!marked) return feature;
+
+  const lng = props.centroidLng;
+  const lat = props.centroidLat;
+  if (
+    typeof lng !== "number" ||
+    typeof lat !== "number" ||
+    !Number.isFinite(lng) ||
+    !Number.isFinite(lat)
+  ) {
+    return feature;
+  }
+
+  for (const geom of basemapGeometries) {
+    if (pointInBuildingGeometry(lng, lat, geom) && isBuildingGeom(geom)) {
+      return { ...feature, geometry: geom };
+    }
+  }
+  return feature;
+}
+
+function isBuildingGeom(g: unknown): g is BuildingGeom {
+  if (!g || typeof g !== "object") return false;
+  const t = (g as { type?: string }).type;
+  return t === "Polygon" || t === "MultiPolygon";
+}
