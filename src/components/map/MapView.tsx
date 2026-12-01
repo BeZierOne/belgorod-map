@@ -16,6 +16,11 @@ import {
   BOOT_MAP_STYLE,
 } from "@/lib/default-style";
 import {
+  BUILDING_AGE_LAYER_IDS,
+  BUILDING_SELECTED_OUTLINE,
+  buildingAgeFillColorExpression,
+} from "@/lib/building-age-style";
+import {
   cacheMapStyle,
   getCachedMapStyle,
   resolveMapStyle,
@@ -30,8 +35,12 @@ import { MapHeader } from "./MapHeader";
 import { SiteLoadOverlay } from "./SiteLoadOverlay";
 import { useSession } from "next-auth/react";
 
-/** Layers that may carry a building under the cursor (3D basemap + DB overlay). */
-const BUILDING_HIT_LAYERS = ["buildings-fill", "buildings-outline", "building"] as const;
+/** Layers that may carry a building under the cursor (basemap fill + age overlay). */
+const BUILDING_HIT_LAYERS = [
+  BUILDING_AGE_LAYER_IDS.fill,
+  BUILDING_AGE_LAYER_IDS.outline,
+  "building",
+] as const;
 
 /** Heavy panel — keep it out of the first JS work that delays Map(). */
 const BuildingPanel = dynamic(
@@ -193,81 +202,54 @@ export function MapView({ onMapReady }: MapViewProps = {}) {
         });
       }
 
-      // Solid black extrusion ONLY for buildings with a photo marker.
-      // Unmarked footprints stay the light basemap gray (no orange/peach overlay).
-      const markedFilter: maplibregl.FilterSpecification = [
-        "any",
-        ["==", ["get", "hasMarker"], true],
-        [">", ["to-number", ["coalesce", ["get", "photoCount"], 0]], 0],
-      ];
-      const markedPaint = {
-        "fill-extrusion-color": "#000000",
-        "fill-extrusion-height": 22,
-        "fill-extrusion-base": 0,
-        "fill-extrusion-opacity": 1,
-        // Gradient washes roofs toward gray — keep solid black.
-        "fill-extrusion-vertical-gradient": false,
-      } as const;
+      // Flat 2D age choropleth (m207 palette) over all DB footprints.
+      // Future «возраст домов» filter: buildingAgeMaxYearFilter(year) on this layer.
+      const ageFillColor = buildingAgeFillColorExpression();
+      const fillId = BUILDING_AGE_LAYER_IDS.fill;
+      const outlineId = BUILDING_AGE_LAYER_IDS.outline;
 
-      if (map.getLayer("buildings-fill")) {
-        map.setFilter("buildings-fill", markedFilter);
-        map.setPaintProperty(
-          "buildings-fill",
-          "fill-extrusion-color",
-          markedPaint["fill-extrusion-color"],
-        );
-        map.setPaintProperty(
-          "buildings-fill",
-          "fill-extrusion-height",
-          markedPaint["fill-extrusion-height"],
-        );
-        map.setPaintProperty(
-          "buildings-fill",
-          "fill-extrusion-base",
-          markedPaint["fill-extrusion-base"],
-        );
-        map.setPaintProperty(
-          "buildings-fill",
-          "fill-extrusion-opacity",
-          markedPaint["fill-extrusion-opacity"],
-        );
-        map.setPaintProperty(
-          "buildings-fill",
-          "fill-extrusion-vertical-gradient",
-          markedPaint["fill-extrusion-vertical-gradient"],
-        );
+      if (map.getLayer(fillId)) {
+        const existing = map.getLayer(fillId);
+        if (existing && existing.type !== "fill") {
+          map.removeLayer(fillId);
+        }
+      }
+
+      if (map.getLayer(fillId)) {
+        map.setFilter(fillId, null);
+        map.setPaintProperty(fillId, "fill-color", ageFillColor);
+        map.setPaintProperty(fillId, "fill-opacity", 0.92);
       } else {
         map.addLayer({
-          id: "buildings-fill",
-          type: "fill-extrusion",
+          id: fillId,
+          type: "fill",
           source: "buildings",
-          filter: markedFilter,
-          paint: { ...markedPaint },
+          paint: {
+            "fill-color": ageFillColor,
+            "fill-opacity": 0.92,
+            "fill-outline-color": "#1a1a1a",
+          },
         });
       }
 
-      // Keep id for hit-layer list; never paint unmarked buildings.
-      if (!map.getLayer("buildings-outline")) {
+      if (!map.getLayer(outlineId)) {
         map.addLayer({
-          id: "buildings-outline",
+          id: outlineId,
           type: "line",
           source: "buildings",
-          filter: markedFilter,
-          layout: { visibility: "none" },
           paint: {
-            "line-color": "#000000",
-            "line-width": 1,
-            "line-opacity": 0,
+            "line-color": BUILDING_SELECTED_OUTLINE,
+            "line-width": 1.5,
+            "line-opacity": 0.35,
           },
         });
       } else {
-        map.setFilter("buildings-outline", markedFilter);
+        map.setFilter(outlineId, null);
       }
 
-      // Above basemap extrusions / labels so black reads clearly under the pin.
       try {
-        map.moveLayer("buildings-fill");
-        if (map.getLayer("buildings-outline")) map.moveLayer("buildings-outline");
+        map.moveLayer(fillId);
+        if (map.getLayer(outlineId)) map.moveLayer(outlineId);
       } catch {
         /* layer order best-effort */
       }
@@ -275,7 +257,7 @@ export function MapView({ onMapReady }: MapViewProps = {}) {
     [],
   );
 
-  /** Any OSM footprint (basemap extrusion or DB highlight) opens the building card. */
+  /** Any OSM footprint (basemap fill or DB age overlay) opens the building card. */
   const bindBuildingInteraction = useCallback(
     (map: Map) => {
       if (clickBoundRef.current) return;
@@ -532,7 +514,7 @@ export function MapView({ onMapReady }: MapViewProps = {}) {
       bearing: BELGOROD_BEARING,
       minZoom: BELGOROD_MIN_ZOOM,
       maxBounds: BELGOROD_MAX_BOUNDS,
-      maxPitch: 60,
+      maxPitch: 0,
       renderWorldCopies: false,
       fadeDuration: 0,
       attributionControl: { compact: true },

@@ -72,6 +72,7 @@ export async function GET(req: Request) {
     select: {
       id: true,
       name: true,
+      year: true,
       geometry: true,
       centroidLat: true,
       centroidLng: true,
@@ -88,6 +89,7 @@ export async function GET(req: Request) {
     buildings.map((b) => ({
       id: b.id,
       name: b.name,
+      year: b.year,
       geometry: b.geometry,
       centroidLat: b.centroidLat,
       centroidLng: b.centroidLng,

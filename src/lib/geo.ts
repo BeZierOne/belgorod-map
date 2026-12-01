@@ -171,12 +171,13 @@ export function buildingsToFeatureCollection(
     geometry: unknown;
     centroidLat: number;
     centroidLng: number;
+    year?: number | null;
     photoCount?: number;
     coverUrl?: string | null;
   }>,
 ): FeatureCollection {
-  // Map paint only needs id/centroid/cover + geometry — address lives on detail API.
-  // Omit nullish name/cover to keep first GeoJSON payloads smaller.
+  // Map paint needs id/year/centroid/cover + geometry — address lives on detail API.
+  // Omit nullish name/cover/year to keep first GeoJSON payloads smaller.
   const features: Feature[] = buildings.map((b) => {
     const photoCount = b.photoCount ?? 0;
     const properties: Feature["properties"] = {
@@ -189,6 +190,7 @@ export function buildingsToFeatureCollection(
     };
     if (b.name) properties.name = b.name;
     if (b.coverUrl) properties.coverUrl = b.coverUrl;
+    if (b.year != null && Number.isFinite(b.year)) properties.year = b.year;
     return {
       type: "Feature",
       id: b.id,
