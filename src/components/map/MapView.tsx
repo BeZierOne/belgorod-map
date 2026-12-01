@@ -9,8 +9,13 @@ import {
   BELGOROD_MAX_BOUNDS,
   BELGOROD_MIN_ZOOM,
   BELGOROD_ZOOM,
-  DEFAULT_MAP_STYLE,
 } from "@/lib/default-style";
+import {
+  cacheMapStyle,
+  getBootMapStyle,
+  stylesEqual,
+} from "@/lib/map-style-cache";
+import { fetchBuildingsFeatureCollection } from "@/lib/buildings-api";
 import { TagFilter } from "./TagFilter";
 import { MapHeader } from "./MapHeader";
 import { BuildingPanel } from "./BuildingPanel";
@@ -27,6 +32,11 @@ type MarkerEntry = {
   el: HTMLButtonElement;
 };
 
+export type MapViewProps = {
+  /** Site-loader / BM-20 hook — fires once when MapLibre `load` has fired. */
+  onMapReady?: (map: Map) => void;
+};
+
 function setMarkerSelected(el: HTMLButtonElement, selected: boolean) {
   el.classList.toggle("is-selected", selected);
   el.setAttribute("aria-pressed", selected ? "true" : "false");
@@ -40,6 +50,8 @@ function createPhotoMarkerEl(opts: {
   photoCount: number;
   selected: boolean;
   onClick: (id: string) => void;
+  /** When false, face is a placeholder — img src attached after map idle. */
+  eagerPhoto: boolean;
 }): HTMLButtonElement {
   const el = document.createElement("button");
   el.type = "button";
@@ -60,9 +72,17 @@ function createPhotoMarkerEl(opts: {
   face.setAttribute("aria-hidden", "true");
 
   const img = document.createElement("img");
-  img.src = opts.coverUrl;
   img.alt = "";
   img.draggable = false;
+  img.width = 48;
+  img.height = 48;
+  img.decoding = "async";
+  img.loading = "lazy";
+  if (opts.eagerPhoto) {
+    img.src = opts.coverUrl;
+  } else {
+    img.dataset.src = opts.coverUrl;
+  }
   face.appendChild(img);
   el.appendChild(face);
 
@@ -73,11 +93,30 @@ function createPhotoMarkerEl(opts: {
   return el;
 }
 
-export function MapView() {
+function revealMarkerPhotos(entries: MarkerEntry[]) {
+  for (const { el } of entries) {
+    const img = el.querySelector("img");
+    if (!img) continue;
+    const pending = img.dataset.src;
+    if (pending && !img.getAttribute("src")) {
+      img.src = pending;
+      delete img.dataset.src;
+    }
+  }
+}
+
+export function MapView({ onMapReady }: MapViewProps = {}) {
   const mapContainer = useRef<HTMLDivElement>(null);
   const mapRef = useRef<Map | null>(null);
   const markersRef = useRef<MarkerEntry[]>([]);
   const selectedIdRef = useRef<string | null>(null);
+  const onMapReadyRef = useRef(onMapReady);
+  const bootStyleRef = useRef<object | null>(null);
+  const buildingsPrefetchRef = useRef<{
+    key: string;
+    promise: Promise<GeoJSON.FeatureCollection>;
+  } | null>(null);
+  const markersIdleHandlerRef = useRef<(() => void) | null>(null);
   const { data: session } = useSession();
   const isTeam = Boolean((session?.user as { isTeam?: boolean })?.isTeam);
 
@@ -85,11 +124,18 @@ export function MapView() {
   const [selectedTags, setSelectedTags] = useState<string[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [ready, setReady] = useState(false);
+  /** Bumped after map.setStyle so building layers are rebuilt. */
+  const [styleEpoch, setStyleEpoch] = useState(0);
   const [status, setStatus] = useState("Загрузка карты…");
 
   selectedIdRef.current = selectedId;
+  onMapReadyRef.current = onMapReady;
 
   const clearMarkers = () => {
+    if (markersIdleHandlerRef.current && mapRef.current) {
+      mapRef.current.off("idle", markersIdleHandlerRef.current);
+      markersIdleHandlerRef.current = null;
+    }
     markersRef.current.forEach((m) => m.marker.remove());
     markersRef.current = [];
   };
@@ -98,19 +144,23 @@ export function MapView() {
     setSelectedId(id);
   }, []);
 
+  const tagsKey = selectedTags.join(",");
+
   const loadBuildings = useCallback(async () => {
     const map = mapRef.current;
     if (!map) return;
     setStatus("Загрузка зданий…");
-    const q =
-      selectedTags.length > 0
-        ? `?tags=${encodeURIComponent(selectedTags.join(","))}`
-        : "";
+
     let fc: GeoJSON.FeatureCollection;
     try {
-      const res = await fetch(`/api/buildings${q}`);
-      if (!res.ok) throw new Error(`buildings ${res.status}`);
-      fc = (await res.json()) as GeoJSON.FeatureCollection;
+      const cached = buildingsPrefetchRef.current;
+      if (cached && cached.key === tagsKey) {
+        fc = await cached.promise;
+      } else {
+        const promise = fetchBuildingsFeatureCollection(selectedTags);
+        buildingsPrefetchRef.current = { key: tagsKey, promise };
+        fc = await promise;
+      }
     } catch {
       setStatus("Карта без данных зданий");
       return;
@@ -180,6 +230,15 @@ export function MapView() {
     clearMarkers();
     const currentSelected = selectedIdRef.current;
     const visibleIds = new Set<string>();
+    const pending: Array<{
+      id: string;
+      name?: string;
+      coverUrl: string;
+      photoCount: number;
+      lng: number;
+      lat: number;
+    }> = [];
+
     for (const feature of fc.features ?? []) {
       const props = feature.properties as {
         id: string;
@@ -191,29 +250,55 @@ export function MapView() {
       };
       if (props.id) visibleIds.add(props.id);
       if (!props.photoCount || props.photoCount < 1 || !props.coverUrl) continue;
-      const el = createPhotoMarkerEl({
+      pending.push({
         id: props.id,
         name: props.name,
         coverUrl: props.coverUrl,
         photoCount: props.photoCount,
-        selected: props.id === currentSelected,
-        onClick: selectBuilding,
+        lng: props.centroidLng,
+        lat: props.centroidLat,
       });
-      const marker = new maplibregl.Marker({ element: el })
-        .setLngLat([props.centroidLng, props.centroidLat])
-        .addTo(map);
-      markersRef.current.push({ id: props.id, marker, el });
     }
+
     // Drop open card if tag filter removed that building from the map
     if (currentSelected && !visibleIds.has(currentSelected)) {
       setSelectedId(null);
     }
+
+    const mountPhotoMarkers = () => {
+      markersIdleHandlerRef.current = null;
+      if (mapRef.current !== map) return;
+      for (const item of pending) {
+        const el = createPhotoMarkerEl({
+          id: item.id,
+          name: item.name,
+          coverUrl: item.coverUrl,
+          photoCount: item.photoCount,
+          selected: item.id === selectedIdRef.current,
+          onClick: selectBuilding,
+          eagerPhoto: false,
+        });
+        const marker = new maplibregl.Marker({ element: el })
+          .setLngLat([item.lng, item.lat])
+          .addTo(map);
+        markersRef.current.push({ id: item.id, marker, el });
+      }
+      // Yield a frame so fill/outline can paint, then kick cover fetches.
+      requestAnimationFrame(() => {
+        revealMarkerPhotos(markersRef.current);
+      });
+    };
+
+    // Let raster tiles + building polygons paint first; heavy marker DOM after idle.
+    markersIdleHandlerRef.current = mountPhotoMarkers;
+    map.once("idle", mountPhotoMarkers);
+
     const tagHint =
       selectedTags.length > 0
         ? ` · теги: ${selectedTags.join(", ")}`
         : "";
     setStatus(`${fc.features?.length ?? 0} зданий${tagHint}`);
-  }, [selectedTags, selectBuilding]);
+  }, [selectedTags, selectBuilding, tagsKey]);
 
   // Sync selected ring without reloading GeoJSON
   useEffect(() => {
@@ -229,43 +314,97 @@ export function MapView() {
       .catch(() => undefined);
   }, []);
 
+  // Prefetch buildings GeoJSON as soon as the map shell mounts (before style load).
+  useEffect(() => {
+    const key = "";
+    if (
+      buildingsPrefetchRef.current &&
+      buildingsPrefetchRef.current.key === key
+    ) {
+      return;
+    }
+    buildingsPrefetchRef.current = {
+      key,
+      promise: fetchBuildingsFeatureCollection([]),
+    };
+  }, []);
+
   useEffect(() => {
     if (!mapContainer.current || mapRef.current) return;
     let cancelled = false;
+    const t0 =
+      typeof performance !== "undefined" ? performance.now() : Date.now();
 
-    async function init() {
-      ensureMapLibreWorker();
-      let style: object = DEFAULT_MAP_STYLE;
-      try {
-        const res = await fetch("/api/styles");
-        const data = await res.json();
-        if (data?.styleJson) style = data.styleJson;
-      } catch {
-        /* use default */
-      }
-      if (cancelled || !mapContainer.current) return;
+    ensureMapLibreWorker();
+    const bootStyle = getBootMapStyle();
+    bootStyleRef.current = bootStyle;
 
-      const map = new maplibregl.Map({
-        container: mapContainer.current,
-        style: style as maplibregl.StyleSpecification,
-        center: BELGOROD_CENTER,
-        zoom: BELGOROD_ZOOM,
-        minZoom: BELGOROD_MIN_ZOOM,
-        maxBounds: BELGOROD_MAX_BOUNDS,
-        renderWorldCopies: false,
-        attributionControl: { compact: true },
-      });
-      map.addControl(new maplibregl.NavigationControl(), "bottom-right");
-      mapRef.current = map;
-      if (process.env.NODE_ENV === "development") {
-        (window as unknown as { __belgorodMap?: Map }).__belgorodMap = map;
-      }
-      map.on("load", () => {
-        setReady(true);
-      });
+    const map = new maplibregl.Map({
+      container: mapContainer.current,
+      style: bootStyle as maplibregl.StyleSpecification,
+      center: BELGOROD_CENTER,
+      zoom: BELGOROD_ZOOM,
+      minZoom: BELGOROD_MIN_ZOOM,
+      maxBounds: BELGOROD_MAX_BOUNDS,
+      renderWorldCopies: false,
+      attributionControl: { compact: true },
+    });
+    map.addControl(new maplibregl.NavigationControl(), "bottom-right");
+    mapRef.current = map;
+
+    if (typeof performance !== "undefined") {
+      performance.mark("belgorod-map-init");
     }
 
-    void init();
+    map.on("load", () => {
+      const ms =
+        (typeof performance !== "undefined" ? performance.now() : Date.now()) -
+        t0;
+      if (typeof performance !== "undefined") {
+        performance.mark("belgorod-map-load");
+        try {
+          performance.measure(
+            "belgorod-map-to-load",
+            "belgorod-map-init",
+            "belgorod-map-load",
+          );
+        } catch {
+          /* ignore measure errors */
+        }
+      }
+      (
+        window as unknown as { __belgorodMapLoadMs?: number }
+      ).__belgorodMapLoadMs = ms;
+      if (process.env.NODE_ENV === "development") {
+        (window as unknown as { __belgorodMap?: Map }).__belgorodMap = map;
+        console.info(`[belgorod-map] load event in ${Math.round(ms)}ms`);
+      }
+      setReady(true);
+      onMapReadyRef.current?.(map);
+    });
+
+    // Non-blocking style refresh — only setStyle when server differs from boot.
+    void fetch("/api/styles")
+      .then((res) => res.json())
+      .then((data: { styleJson?: object }) => {
+        if (cancelled || !data?.styleJson || !mapRef.current) return;
+        cacheMapStyle(data.styleJson);
+        const current = bootStyleRef.current ?? bootStyle;
+        if (stylesEqual(current, data.styleJson)) return;
+        bootStyleRef.current = data.styleJson;
+        const m = mapRef.current;
+        m.once("style.load", () => {
+          if (cancelled) return;
+          // setStyle drops custom sources/layers — rebuild after style settles.
+          setReady(true);
+          setStyleEpoch((n) => n + 1);
+        });
+        m.setStyle(data.styleJson as maplibregl.StyleSpecification);
+      })
+      .catch(() => {
+        /* keep boot style */
+      });
+
     return () => {
       cancelled = true;
       clearMarkers();
@@ -276,7 +415,7 @@ export function MapView() {
 
   useEffect(() => {
     if (ready) void loadBuildings();
-  }, [ready, loadBuildings]);
+  }, [ready, loadBuildings, styleEpoch]);
 
   return (
     <div className="relative h-[100dvh] w-full overflow-hidden bg-[#1a1610]">

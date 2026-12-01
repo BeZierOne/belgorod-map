@@ -36,6 +36,7 @@ export async function GET(req: Request) {
   };
 
   // When filtering by tags, only fetch buildings that have at least one matching photo (OR).
+  // Cover = first matching photo; photoCount via filtered relation ids (select id only).
   const buildings = await prisma.building.findMany({
     where:
       tagSlugs.length > 0
@@ -45,7 +46,12 @@ export async function GET(req: Request) {
             },
           }
         : undefined,
-    include: {
+    select: {
+      id: true,
+      name: true,
+      geometry: true,
+      centroidLat: true,
+      centroidLng: true,
       photos: {
         where: photoWhere,
         orderBy: [{ order: "asc" }, { createdAt: "asc" }],
@@ -58,7 +64,6 @@ export async function GET(req: Request) {
     buildings.map((b) => ({
       id: b.id,
       name: b.name,
-      address: b.address,
       geometry: b.geometry,
       centroidLat: b.centroidLat,
       centroidLng: b.centroidLng,
@@ -67,5 +72,11 @@ export async function GET(req: Request) {
     })),
   );
 
-  return NextResponse.json(fc);
+  // Browser can reuse briefly; Vary so team vs guest never share a wrong body.
+  const headers: HeadersInit = {
+    "Cache-Control": "private, max-age=30, stale-while-revalidate=120",
+    Vary: "Cookie",
+  };
+
+  return NextResponse.json(fc, { headers });
 }

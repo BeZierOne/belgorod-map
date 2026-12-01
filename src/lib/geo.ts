@@ -35,7 +35,6 @@ export function buildingsToFeatureCollection(
   buildings: Array<{
     id: string;
     name: string | null;
-    address: string | null;
     geometry: unknown;
     centroidLat: number;
     centroidLng: number;
@@ -43,13 +42,13 @@ export function buildingsToFeatureCollection(
     coverUrl?: string | null;
   }>,
 ): FeatureCollection {
+  // Map paint only needs id/name/centroid/cover + geometry — address lives on detail API.
   const features: Feature[] = buildings.map((b) => ({
     type: "Feature",
     id: b.id,
     properties: {
       id: b.id,
       name: b.name,
-      address: b.address,
       centroidLat: b.centroidLat,
       centroidLng: b.centroidLng,
       photoCount: b.photoCount ?? 0,

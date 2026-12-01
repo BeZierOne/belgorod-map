@@ -24,7 +24,8 @@ export const DEFAULT_MAP_STYLE = {
       },
     },
   ],
-  glyphs: "https://demotiles.maplibre.org/font/{fontstack}/{range}.pbf",
+  // Glyphs only needed if a style adds symbol/text layers; omit on the raster default
+  // so first paint never touches demotiles font ranges.
 };
 
 export const BELGOROD_CENTER: [number, number] = [36.587, 50.595];
