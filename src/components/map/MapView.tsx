@@ -26,7 +26,7 @@ import {
   resolveBuildingAt,
 } from "@/lib/buildings-api";
 import {
-  pointInBuildingGeometry,
+  polygonPartContainingPoint,
   preferBasemapFootprint,
 } from "@/lib/geo";
 import { TagFilter } from "./TagFilter";
@@ -189,31 +189,17 @@ export function MapView({ onMapReady }: MapViewProps = {}) {
     setSelectedId(id);
   }, []);
 
-  /** Basemap building feature ids currently flagged `marked` via feature-state. */
-  const markedBasemapIdsRef = useRef<Array<string | number>>([]);
   /** Last buildings FeatureCollection — re-aligned when vector tiles finish loading. */
   const buildingsFcRef = useRef<GeoJSON.FeatureCollection | null>(null);
   /** Avoid re-entry loops while waiting for OpenMapTiles building features. */
   const basemapAlignRetryRef = useRef(false);
 
   /**
-   * Paint the full OpenMapTiles footprint black (OMT often merges OSM parts) and
-   * expand the GeoJSON overlay to that same polygon so markers aren't partial.
+   * Expand each marked DB footprint to the single OpenMapTiles polygon part
+   * under its centroid (not the whole multi-part OMT feature).
    */
   const alignMarkedFootprints = useCallback(
     (map: Map, fc: GeoJSON.FeatureCollection): GeoJSON.FeatureCollection => {
-      for (const id of markedBasemapIdsRef.current) {
-        try {
-          map.removeFeatureState(
-            { source: "openmaptiles", sourceLayer: "building", id },
-            "marked",
-          );
-        } catch {
-          /* feature may have left the viewport */
-        }
-      }
-      markedBasemapIdsRef.current = [];
-
       let basemap: ReturnType<Map["querySourceFeatures"]> = [];
       try {
         basemap = map.querySourceFeatures("openmaptiles", {
@@ -227,57 +213,30 @@ export function MapView({ onMapReady }: MapViewProps = {}) {
       const features = fc.features.map((feature) => {
         const expanded = preferBasemapFootprint(feature, basemapGeoms);
         const props = (feature.properties ?? {}) as {
-          hasMarker?: boolean;
-          photoCount?: number;
           centroidLng?: number;
           centroidLat?: number;
         };
-        const marked =
-          props.hasMarker === true ||
-          (typeof props.photoCount === "number" && props.photoCount > 0);
-        if (!marked) return expanded;
-
         const lng = props.centroidLng;
         const lat = props.centroidLat;
         if (
-          typeof lng !== "number" ||
-          typeof lat !== "number" ||
-          !Number.isFinite(lng) ||
-          !Number.isFinite(lat)
+          expanded.properties &&
+          typeof lng === "number" &&
+          typeof lat === "number"
         ) {
-          return expanded;
-        }
-
-        for (const bf of basemap) {
-          if (
-            bf.id == null ||
-            !pointInBuildingGeometry(lng, lat, bf.geometry)
-          ) {
-            continue;
+          for (const bf of basemap) {
+            const part = polygonPartContainingPoint(lng, lat, bf.geometry);
+            if (!part) continue;
+            const height = (
+              bf.properties as { render_height?: number } | null
+            )?.render_height;
+            if (typeof height === "number" && Number.isFinite(height)) {
+              expanded.properties = {
+                ...expanded.properties,
+                render_height: height,
+              };
+            }
+            break;
           }
-          try {
-            map.setFeatureState(
-              { source: "openmaptiles", sourceLayer: "building", id: bf.id },
-              { marked: true },
-            );
-            markedBasemapIdsRef.current.push(bf.id);
-          } catch {
-            /* ignore */
-          }
-          const height = (
-            bf.properties as { render_height?: number } | null
-          )?.render_height;
-          if (
-            expanded.properties &&
-            typeof height === "number" &&
-            Number.isFinite(height)
-          ) {
-            expanded.properties = {
-              ...expanded.properties,
-              render_height: height,
-            };
-          }
-          break;
         }
         return expanded;
       });
@@ -405,11 +364,7 @@ export function MapView({ onMapReady }: MapViewProps = {}) {
           (typeof p?.photoCount === "number" && p.photoCount > 0)
         );
       });
-      if (
-        hasMarked &&
-        markedBasemapIdsRef.current.length === 0 &&
-        !basemapAlignRetryRef.current
-      ) {
+      if (hasMarked && !basemapAlignRetryRef.current) {
         basemapAlignRetryRef.current = true;
         map.once("idle", () => {
           const latest = buildingsFcRef.current;

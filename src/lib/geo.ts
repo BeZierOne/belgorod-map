@@ -237,8 +237,40 @@ export function pointInBuildingGeometry(
 }
 
 /**
- * Prefer the OpenMapTiles footprint that contains the marker centroid so black
- * paint covers the full basemap extrusion (OMT often merges OSM building parts).
+ * OpenMapTiles often packs many OSM parts into one MultiPolygon feature.
+ * For black highlight, take only the single polygon part that contains the
+ * marker — never the whole multi-part feature (that blacks half the block).
+ */
+export function polygonPartContainingPoint(
+  lng: number,
+  lat: number,
+  geometry: unknown,
+): Polygon | null {
+  if (!geometry || typeof geometry !== "object") return null;
+  const g = geometry as { type?: string; coordinates?: unknown };
+
+  if (g.type === "Polygon" && Array.isArray(g.coordinates)) {
+    const ring = g.coordinates[0] as Position[] | undefined;
+    if (ring && pointInRing(lng, lat, ring)) {
+      return g as Polygon;
+    }
+    return null;
+  }
+
+  if (g.type === "MultiPolygon" && Array.isArray(g.coordinates)) {
+    for (const poly of g.coordinates as Position[][][]) {
+      const ring = poly?.[0];
+      if (ring && pointInRing(lng, lat, ring)) {
+        return { type: "Polygon", coordinates: poly };
+      }
+    }
+  }
+  return null;
+}
+
+/**
+ * Prefer the OpenMapTiles polygon part under the marker centroid so black
+ * paint covers that full footprint (not a smaller DB OSM fragment).
  */
 export function preferBasemapFootprint(
   feature: Feature,
@@ -267,15 +299,8 @@ export function preferBasemapFootprint(
   }
 
   for (const geom of basemapGeometries) {
-    if (pointInBuildingGeometry(lng, lat, geom) && isBuildingGeom(geom)) {
-      return { ...feature, geometry: geom };
-    }
+    const part = polygonPartContainingPoint(lng, lat, geom);
+    if (part) return { ...feature, geometry: part };
   }
   return feature;
-}
-
-function isBuildingGeom(g: unknown): g is BuildingGeom {
-  if (!g || typeof g !== "object") return false;
-  const t = (g as { type?: string }).type;
-  return t === "Polygon" || t === "MultiPolygon";
 }

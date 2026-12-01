@@ -5,7 +5,7 @@
     "belgorod:styleVersion": 6,
     "belgorod:theme": "light-clean",
     "maplibre:copyright": "Derived from OpenFreeMap Positron; data © OpenStreetMap, © OpenMapTiles",
-    "belgorod:buildings": "fill-extrusion-above-roads-v2",
+    "belgorod:buildings": "fill-extrusion-above-roads-v3",
     "belgorod:roads": "soft-gray-no-path"
   },
   "sources": {
@@ -1402,36 +1402,24 @@
       "minzoom": 12,
       "paint": {
         "fill-extrusion-color": [
-          "case",
+          "interpolate",
           [
-            "boolean",
-            [
-              "feature-state",
-              "marked"
-            ],
-            false
+            "linear"
           ],
-          "#000000",
           [
-            "interpolate",
+            "coalesce",
             [
-              "linear"
+              "get",
+              "render_height"
             ],
-            [
-              "coalesce",
-              [
-                "get",
-                "render_height"
-              ],
-              10
-            ],
-            0,
-            "#ebe8e1",
-            20,
-            "#e0ddd4",
-            45,
-            "#d4d0c6"
-          ]
+            10
+          ],
+          0,
+          "#ebe8e1",
+          20,
+          "#e0ddd4",
+          45,
+          "#d4d0c6"
         ],
         "fill-extrusion-height": [
           "interpolate",
