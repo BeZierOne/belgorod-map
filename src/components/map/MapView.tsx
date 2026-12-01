@@ -16,6 +16,7 @@ import {
 import {
   cacheMapStyle,
   getCachedMapStyle,
+  resolveMapStyle,
   stylesEqual,
 } from "@/lib/map-style-cache";
 import { fetchBuildingsFeatureCollection } from "@/lib/buildings-api";
@@ -374,7 +375,8 @@ export function MapView({ onMapReady }: MapViewProps = {}) {
     if (styleRefreshDoneRef.current) return;
     styleRefreshDoneRef.current = true;
 
-    const applyIfDifferent = (styleJson: object) => {
+    const applyIfDifferent = (rawStyle: object) => {
+      const styleJson = resolveMapStyle(rawStyle);
       cacheMapStyle(styleJson);
       if (stylesEqual(bootStyleRef.current, styleJson)) return;
       bootStyleRef.current = styleJson;

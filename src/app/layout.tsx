@@ -21,16 +21,22 @@ export default function RootLayout({
     <html lang="ru">
       {/* Local BBKV + CSS serif stack — no next/font/google (hosted builds
           often cannot reach fonts.googleapis.com and fail npm run build). */}
-      {/* Warm OSM tiles + MapLibre worker before client JS boots. */}
+      {/* OpenFreeMap vector tiles + MapLibre worker before client JS boots. */}
       <link
         rel="preconnect"
-        href="https://tile.openstreetmap.org"
+        href="https://tiles.openfreemap.org"
         crossOrigin="anonymous"
       />
-      <link rel="dns-prefetch" href="https://tile.openstreetmap.org" />
+      <link rel="dns-prefetch" href="https://tiles.openfreemap.org" />
       <link rel="preload" href="/maplibre-gl-worker.mjs" as="script" />
       {BOOT_TILES.map((href) => (
-        <link key={href} rel="preload" as="image" href={href} />
+        <link
+          key={href}
+          rel="preload"
+          as="fetch"
+          href={href}
+          crossOrigin="anonymous"
+        />
       ))}
       <body className="antialiased">
         <Providers>{children}</Providers>

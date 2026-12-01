@@ -1,6 +1,11 @@
-import { BOOT_MAP_STYLE, DEFAULT_MAP_STYLE } from "@/lib/default-style";
+import {
+  BOOT_MAP_STYLE,
+  DEFAULT_MAP_STYLE,
+  resolveMapStyle,
+} from "@/lib/default-style";
 
-const STYLE_CACHE_KEY = "belgorod-map-style-v1";
+/** Bumped when default basemap schema changes so stale session cache is ignored. */
+const STYLE_CACHE_KEY = "belgorod-map-style-v2";
 
 /** First Map() call always uses the local boot style (no cache read on critical path). */
 export function getBootMapStyle(): object {
@@ -14,7 +19,9 @@ export function getCachedMapStyle(): object | null {
     const raw = sessionStorage.getItem(STYLE_CACHE_KEY);
     if (!raw) return null;
     const parsed = JSON.parse(raw) as unknown;
-    if (parsed && typeof parsed === "object") return parsed as object;
+    if (parsed && typeof parsed === "object") {
+      return resolveMapStyle(parsed);
+    }
   } catch {
     /* ignore corrupt cache */
   }
@@ -24,7 +31,7 @@ export function getCachedMapStyle(): object | null {
 export function cacheMapStyle(style: object): void {
   if (typeof window === "undefined") return;
   try {
-    sessionStorage.setItem(STYLE_CACHE_KEY, JSON.stringify(style));
+    sessionStorage.setItem(STYLE_CACHE_KEY, JSON.stringify(resolveMapStyle(style)));
   } catch {
     /* quota / private mode */
   }
@@ -39,4 +46,4 @@ export function stylesEqual(a: object, b: object): boolean {
   }
 }
 
-export { DEFAULT_MAP_STYLE };
+export { DEFAULT_MAP_STYLE, resolveMapStyle };

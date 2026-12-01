@@ -1,31 +1,18 @@
-/** Historical-toned MapLibre style over free OSM raster tiles (no Mapbox token). */
-export const DEFAULT_MAP_STYLE = {
-  version: 8 as const,
-  name: "Белгород — исторический",
-  sources: {
-    osm: {
-      type: "raster" as const,
-      tiles: ["https://tile.openstreetmap.org/{z}/{x}/{y}.png"],
-      tileSize: 256,
-      attribution: "© OpenStreetMap contributors",
-      maxzoom: 19,
-    },
-  },
-  layers: [
-    {
-      id: "osm",
-      type: "raster" as const,
-      source: "osm",
-      paint: {
-        "raster-saturation": -0.35,
-        "raster-contrast": 0.08,
-        "raster-brightness-min": 0.05,
-        "raster-brightness-max": 0.95,
-      },
-    },
-  ],
-  // Glyphs only needed if a style adds symbol/text layers; omit on the raster default
-  // so first paint never touches demotiles font ranges.
+import belgorodLightStyle from "./belgorod-light-style.json";
+
+/**
+ * Clean light MapLibre basemap (OpenFreeMap / OpenMapTiles).
+ * No POI icons, shop symbols, tourist landmarks, or place-label clutter —
+ * streets, buildings, water, parks, and neighbourhood names only.
+ */
+export const DEFAULT_MAP_STYLE = belgorodLightStyle as unknown as {
+  version: 8;
+  name: string;
+  metadata?: Record<string, unknown>;
+  sources: Record<string, unknown>;
+  glyphs?: string;
+  sprite?: string;
+  layers: unknown[];
 };
 
 /**
@@ -59,8 +46,14 @@ export const BELGOROD_INITIAL_BUILDINGS_BBOX: [number, number, number, number] =
   36.5766, 50.5909, 36.5974, 50.5991,
 ];
 
-/** Integer zoom used for OSM raster around BELGOROD_ZOOM (MapLibre rounds down). */
-export const BELGOROD_BOOT_TILE_ZOOM = 15;
+/**
+ * Integer zoom used for vector tile preload around BELGOROD_ZOOM.
+ * OpenFreeMap planet maxzoom is 14; MapLibre overzooms above that.
+ */
+export const BELGOROD_BOOT_TILE_ZOOM = 14;
+
+const OPENFREEMAP_TILE_TEMPLATE =
+  "https://tiles.openfreemap.org/planet/{z}/{x}/{y}.pbf";
 
 function lngLatToTile(
   lng: number,
@@ -76,7 +69,7 @@ function lngLatToTile(
   return { x, y };
 }
 
-/** Center + 3×3 neighbors at boot zoom — for `<link rel="preload" as="image">`. */
+/** Center + 3×3 neighbors at boot zoom — for `<link rel="preload" as="fetch">`. */
 export function belgorodBootTileUrls(): string[] {
   const z = BELGOROD_BOOT_TILE_ZOOM;
   const { x: cx, y: cy } = lngLatToTile(
@@ -88,9 +81,30 @@ export function belgorodBootTileUrls(): string[] {
   for (let dy = -1; dy <= 1; dy++) {
     for (let dx = -1; dx <= 1; dx++) {
       urls.push(
-        `https://tile.openstreetmap.org/${z}/${cx + dx}/${cy + dy}.png`,
+        OPENFREEMAP_TILE_TEMPLATE.replace("{z}", String(z))
+          .replace("{x}", String(cx + dx))
+          .replace("{y}", String(cy + dy)),
       );
     }
   }
   return urls;
+}
+
+/** True for the previous OSM-raster «исторический» default (and similar). */
+export function isLegacyRasterBasemap(style: unknown): boolean {
+  if (!style || typeof style !== "object") return false;
+  const sources = (style as { sources?: Record<string, { type?: string; tiles?: string[] }> })
+    .sources;
+  if (!sources || typeof sources !== "object") return false;
+  const osm = sources.osm;
+  if (!osm || osm.type !== "raster") return false;
+  const tiles = osm.tiles ?? [];
+  return tiles.some((t) => t.includes("tile.openstreetmap.org"));
+}
+
+/** Prefer shipped light style over stale DB / session cache of the old raster. */
+export function resolveMapStyle(style: unknown): object {
+  if (isLegacyRasterBasemap(style)) return DEFAULT_MAP_STYLE;
+  if (style && typeof style === "object") return style as object;
+  return DEFAULT_MAP_STYLE;
 }
