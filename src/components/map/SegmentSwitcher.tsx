@@ -98,9 +98,18 @@ function SegmentFace({
   return (
     <span
       className={cn(
-        "font-bbkv relative flex h-[52px] shrink-0 flex-col items-start justify-end pb-2 pl-3 pr-8 pt-[5px] text-left text-[14px] leading-none",
+        /* Figma Segments/item Default+Active: pad 12/32/5/8, height 52 */
+        "font-bbkv relative flex shrink-0 flex-col items-start justify-end text-left text-[14px] leading-none",
         selected ? "text-[#100f0e]" : "text-[#f8f8f7]",
       )}
+      style={{
+        boxSizing: "border-box",
+        paddingLeft: 12,
+        paddingRight: 32,
+        paddingTop: 5,
+        paddingBottom: 8,
+        height: 52,
+      }}
     >
       <span
         className="pointer-events-none absolute right-[7px] top-[6px] size-4"
@@ -116,12 +125,12 @@ function SegmentFace({
         />
       </span>
       <span className="relative whitespace-nowrap">{segment.label}</span>
-            {showDivider ? (
-              <span
-                aria-hidden
-                className="map-segment-divider pointer-events-none absolute bottom-0 right-0 top-0 w-px"
-              />
-            ) : null}
+      {showDivider ? (
+        <span
+          aria-hidden
+          className="map-segment-divider pointer-events-none absolute bottom-0 right-0 top-0 w-px"
+        />
+      ) : null}
     </span>
   );
 }
@@ -157,7 +166,7 @@ export function SegmentSwitcher({
 
   return (
     <div
-      className={cn("flex h-[52px] items-center gap-3", className)}
+      className={cn("flex items-center gap-3", className)}
       role="tablist"
       aria-label="Режим карты"
     >
@@ -172,7 +181,7 @@ export function SegmentSwitcher({
               aria-selected
               data-segment={segment.id}
               onClick={() => select(segment.id)}
-              className="map-segment-active map-chrome-active relative z-[1] shrink-0 rounded-[8px]"
+              className="map-segment-active map-chrome-active relative z-[1] h-[52px] shrink-0 rounded-[8px]"
               style={{ viewTransitionName: `map-seg-${segment.id}` }}
             >
               <SegmentFace segment={segment} selected />
@@ -193,7 +202,7 @@ export function SegmentSwitcher({
                 aria-selected={false}
                 data-segment={segment.id}
                 onClick={() => select(segment.id)}
-                className="relative shrink-0"
+                className="relative h-[52px] shrink-0"
                 style={{ viewTransitionName: `map-seg-${segment.id}` }}
               >
                 <SegmentFace
