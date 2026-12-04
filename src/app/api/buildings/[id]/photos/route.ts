@@ -62,6 +62,25 @@ export async function POST(req: Request, ctx: Ctx) {
     _max: { order: true },
   });
 
+  // Optional shoot coords from form; default to building centroid (map bubble position).
+  const latRaw = form.get("lat") as string | null;
+  const lngRaw = form.get("lng") as string | null;
+  const latParsed = latRaw != null && latRaw !== "" ? Number(latRaw) : NaN;
+  const lngParsed = lngRaw != null && lngRaw !== "" ? Number(lngRaw) : NaN;
+  const lat = Number.isFinite(latParsed) ? latParsed : building.centroidLat;
+  const lng = Number.isFinite(lngParsed) ? lngParsed : building.centroidLng;
+
+  // Extra building ids (M2M) — always include the upload target.
+  const extraIdsRaw = (form.get("buildingIds") as string) || "";
+  const extraBuildingIds = [
+    buildingId,
+    ...extraIdsRaw
+      .split(",")
+      .map((s) => s.trim())
+      .filter(Boolean),
+  ];
+  const uniqueBuildingIds = [...new Set(extraBuildingIds)];
+
   const photo = await prisma.photo.create({
     data: {
       buildingId,
@@ -70,11 +89,16 @@ export async function POST(req: Request, ctx: Ctx) {
       year: Number.isFinite(year) ? year : null,
       visibility,
       order: (maxOrder._max.order ?? -1) + 1,
+      lat,
+      lng,
       tags: {
         create: tags.map((t) => ({ tagId: t.id })),
       },
+      buildings: {
+        create: uniqueBuildingIds.map((id) => ({ buildingId: id })),
+      },
     },
-    include: { tags: { include: { tag: true } } },
+    include: { tags: { include: { tag: true } }, buildings: true },
   });
 
   return NextResponse.json({

@@ -16,6 +16,11 @@ import {
   BOOT_MAP_STYLE,
 } from "@/lib/default-style";
 import {
+  BUILDING_AGE_LAYER_IDS,
+  BUILDING_SELECTED_OUTLINE,
+  buildingAgeFillColorExpression,
+} from "@/lib/building-age-style";
+import {
   cacheMapStyle,
   getCachedMapStyle,
   resolveMapStyle,
@@ -25,17 +30,24 @@ import {
   fetchBuildingsFeatureCollection,
   resolveBuildingAt,
 } from "@/lib/buildings-api";
+import {
+  fetchPhotoMarkers,
+  type PhotoMapMarker,
+} from "@/lib/photos-api";
 import { TagFilter } from "./TagFilter";
 import { MapHeader } from "./MapHeader";
 import { MapBottomBar, ModeStubBanner } from "./MapBottomBar";
-import {
-  type MapSegmentId,
-} from "./SegmentSwitcher";
+import { type MapSegmentId } from "./SegmentSwitcher";
+import { MapPalettePanel } from "./MapPalettePanel";
 import { SiteLoadOverlay } from "./SiteLoadOverlay";
 import { useSession } from "next-auth/react";
 
-/** Layers that may carry a building under the cursor (3D basemap + DB overlay). */
-const BUILDING_HIT_LAYERS = ["buildings-fill", "buildings-outline", "building"] as const;
+/** Layers that may carry a building under the cursor (basemap fill + age overlay). */
+const BUILDING_HIT_LAYERS = [
+  BUILDING_AGE_LAYER_IDS.fill,
+  BUILDING_AGE_LAYER_IDS.outline,
+  "building",
+] as const;
 
 /** Heavy panel — keep it out of the first JS work that delays Map(). */
 const BuildingPanel = dynamic(
@@ -59,7 +71,9 @@ const SITE_LOAD_MAX_MS = 8000;
 type Tag = { id: string; slug: string; nameRu: string };
 
 type MarkerEntry = {
+  /** Photo id (bubble identity). */
   id: string;
+  buildingId: string;
   marker: maplibregl.Marker;
   el: HTMLButtonElement;
   coverUrl: string;
@@ -77,23 +91,22 @@ function setMarkerSelected(el: HTMLButtonElement, selected: boolean) {
 
 /** DOM twin of kit `Marker` photo variant (React can't mount into MapLibre el). */
 function createPhotoMarkerEl(opts: {
-  id: string;
-  name?: string;
+  photoId: string;
+  buildingId: string;
+  caption?: string | null;
   coverUrl: string;
-  photoCount: number;
   selected: boolean;
-  onClick: (id: string) => void;
+  onClick: (photo: { photoId: string; buildingId: string }) => void;
 }): HTMLButtonElement {
   const el = document.createElement("button");
   el.type = "button";
   el.className = "belgorod-marker";
-  el.dataset.buildingId = opts.id;
-  el.title = opts.name || "Здание с фото";
+  el.dataset.photoId = opts.photoId;
+  el.dataset.buildingId = opts.buildingId;
+  el.title = opts.caption || "Фото";
   el.setAttribute(
     "aria-label",
-    opts.name
-      ? `${opts.name}, ${opts.photoCount} фото`
-      : `${opts.photoCount} фото`,
+    opts.caption?.trim() ? opts.caption : "Открыть фото",
   );
   setMarkerSelected(el, opts.selected);
 
@@ -115,7 +128,7 @@ function createPhotoMarkerEl(opts: {
 
   el.addEventListener("click", (ev) => {
     ev.stopPropagation();
-    opts.onClick(opts.id);
+    opts.onClick({ photoId: opts.photoId, buildingId: opts.buildingId });
   });
   return el;
 }
@@ -158,6 +171,9 @@ export function MapView({ onMapReady }: MapViewProps = {}) {
   const [tags, setTags] = useState<Tag[]>([]);
   const [selectedTags, setSelectedTags] = useState<string[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  /** When opened from a photo bubble — gallery starts on this photo. */
+  const [focusPhotoId, setFocusPhotoId] = useState<string | null>(null);
+  const focusPhotoIdRef = useRef<string | null>(null);
   const [ready, setReady] = useState(false);
   const [mapInstance, setMapInstance] = useState<Map | null>(null);
   const [styleEpoch, setStyleEpoch] = useState(0);
@@ -172,6 +188,7 @@ export function MapView({ onMapReady }: MapViewProps = {}) {
   const [mapSegment, setMapSegment] = useState<MapSegmentId>("panoramas");
 
   selectedIdRef.current = selectedId;
+  focusPhotoIdRef.current = focusPhotoId;
   onMapReadyRef.current = onMapReady;
 
   const markBuildingsSettled = useCallback(() => {
@@ -190,8 +207,17 @@ export function MapView({ onMapReady }: MapViewProps = {}) {
   }, []);
 
   const selectBuilding = useCallback((id: string) => {
+    setFocusPhotoId(null);
     setSelectedId(id);
   }, []);
+
+  const selectPhotoMarker = useCallback(
+    (photo: { photoId: string; buildingId: string }) => {
+      setFocusPhotoId(photo.photoId);
+      setSelectedId(photo.buildingId);
+    },
+    [],
+  );
 
   const ensureBuildingsLayers = useCallback(
     (map: Map, fc: GeoJSON.FeatureCollection) => {
@@ -206,81 +232,54 @@ export function MapView({ onMapReady }: MapViewProps = {}) {
         });
       }
 
-      // Solid black extrusion ONLY for buildings with a photo marker.
-      // Unmarked footprints stay the light basemap gray (no orange/peach overlay).
-      const markedFilter: maplibregl.FilterSpecification = [
-        "any",
-        ["==", ["get", "hasMarker"], true],
-        [">", ["to-number", ["coalesce", ["get", "photoCount"], 0]], 0],
-      ];
-      const markedPaint = {
-        "fill-extrusion-color": "#000000",
-        "fill-extrusion-height": 22,
-        "fill-extrusion-base": 0,
-        "fill-extrusion-opacity": 1,
-        // Gradient washes roofs toward gray — keep solid black.
-        "fill-extrusion-vertical-gradient": false,
-      } as const;
+      // Flat 2D age choropleth (m207 palette) over all DB footprints.
+      // Future «возраст домов» filter: buildingAgeMaxYearFilter(year) on this layer.
+      const ageFillColor = buildingAgeFillColorExpression();
+      const fillId = BUILDING_AGE_LAYER_IDS.fill;
+      const outlineId = BUILDING_AGE_LAYER_IDS.outline;
 
-      if (map.getLayer("buildings-fill")) {
-        map.setFilter("buildings-fill", markedFilter);
-        map.setPaintProperty(
-          "buildings-fill",
-          "fill-extrusion-color",
-          markedPaint["fill-extrusion-color"],
-        );
-        map.setPaintProperty(
-          "buildings-fill",
-          "fill-extrusion-height",
-          markedPaint["fill-extrusion-height"],
-        );
-        map.setPaintProperty(
-          "buildings-fill",
-          "fill-extrusion-base",
-          markedPaint["fill-extrusion-base"],
-        );
-        map.setPaintProperty(
-          "buildings-fill",
-          "fill-extrusion-opacity",
-          markedPaint["fill-extrusion-opacity"],
-        );
-        map.setPaintProperty(
-          "buildings-fill",
-          "fill-extrusion-vertical-gradient",
-          markedPaint["fill-extrusion-vertical-gradient"],
-        );
+      if (map.getLayer(fillId)) {
+        const existing = map.getLayer(fillId);
+        if (existing && existing.type !== "fill") {
+          map.removeLayer(fillId);
+        }
+      }
+
+      if (map.getLayer(fillId)) {
+        map.setFilter(fillId, null);
+        map.setPaintProperty(fillId, "fill-color", ageFillColor);
+        map.setPaintProperty(fillId, "fill-opacity", 0.92);
       } else {
         map.addLayer({
-          id: "buildings-fill",
-          type: "fill-extrusion",
+          id: fillId,
+          type: "fill",
           source: "buildings",
-          filter: markedFilter,
-          paint: { ...markedPaint },
+          paint: {
+            "fill-color": ageFillColor,
+            "fill-opacity": 0.92,
+            "fill-outline-color": "#1a1a1a",
+          },
         });
       }
 
-      // Keep id for hit-layer list; never paint unmarked buildings.
-      if (!map.getLayer("buildings-outline")) {
+      if (!map.getLayer(outlineId)) {
         map.addLayer({
-          id: "buildings-outline",
+          id: outlineId,
           type: "line",
           source: "buildings",
-          filter: markedFilter,
-          layout: { visibility: "none" },
           paint: {
-            "line-color": "#000000",
-            "line-width": 1,
-            "line-opacity": 0,
+            "line-color": BUILDING_SELECTED_OUTLINE,
+            "line-width": 1.5,
+            "line-opacity": 0.35,
           },
         });
       } else {
-        map.setFilter("buildings-outline", markedFilter);
+        map.setFilter(outlineId, null);
       }
 
-      // Above basemap extrusions / labels so black reads clearly under the pin.
       try {
-        map.moveLayer("buildings-fill");
-        if (map.getLayer("buildings-outline")) map.moveLayer("buildings-outline");
+        map.moveLayer(fillId);
+        if (map.getLayer(outlineId)) map.moveLayer(outlineId);
       } catch {
         /* layer order best-effort */
       }
@@ -288,7 +287,7 @@ export function MapView({ onMapReady }: MapViewProps = {}) {
     [],
   );
 
-  /** Any OSM footprint (basemap extrusion or DB highlight) opens the building card. */
+  /** Any OSM footprint (basemap fill or DB age overlay) opens the building card. */
   const bindBuildingInteraction = useCallback(
     (map: Map) => {
       if (clickBoundRef.current) return;
@@ -346,64 +345,52 @@ export function MapView({ onMapReady }: MapViewProps = {}) {
   );
 
   const schedulePhotoMarkers = useCallback(
-    (map: Map, fc: GeoJSON.FeatureCollection) => {
+    (map: Map, buildingFc: GeoJSON.FeatureCollection) => {
       clearMarkers();
-      const currentSelected = selectedIdRef.current;
-      const visibleIds = new Set<string>();
-      const pending: Array<{
-        id: string;
-        name?: string;
-        coverUrl: string;
-        photoCount: number;
-        lng: number;
-        lat: number;
-      }> = [];
-
-      for (const feature of fc.features ?? []) {
-        const props = feature.properties as {
-          id: string;
-          photoCount: number;
-          centroidLng: number;
-          centroidLat: number;
-          name?: string;
-          coverUrl?: string | null;
-        };
-        if (props.id) visibleIds.add(props.id);
-        if (!props.photoCount || props.photoCount < 1 || !props.coverUrl) continue;
-        pending.push({
-          id: props.id,
-          name: props.name,
-          coverUrl: props.coverUrl,
-          photoCount: props.photoCount,
-          lng: props.centroidLng,
-          lat: props.centroidLat,
-        });
+      const visibleBuildingIds = new Set<string>();
+      for (const feature of buildingFc.features ?? []) {
+        const id = (feature.properties as { id?: string } | null)?.id;
+        if (id) visibleBuildingIds.add(id);
       }
 
-      if (currentSelected && !visibleIds.has(currentSelected)) {
-        setSelectedId(null);
-      }
-
-      const mountPhotoMarkers = () => {
+      const mountPhotoMarkers = async () => {
         markersIdleHandlerRef.current = null;
         if (mapRef.current !== map) return;
-        for (const item of pending) {
+
+        let markers: PhotoMapMarker[] = [];
+        try {
+          markers = await fetchPhotoMarkers(selectedTags);
+        } catch {
+          setStatus("Карта без маркеров фото");
+          return;
+        }
+        if (mapRef.current !== map) return;
+
+        // Keep panel open only if its building is still on the map (or unfiltered).
+        const currentBuilding = selectedIdRef.current;
+        if (currentBuilding && visibleBuildingIds.size > 0 && !visibleBuildingIds.has(currentBuilding)) {
+          setSelectedId(null);
+          setFocusPhotoId(null);
+        }
+
+        for (const item of markers) {
           const el = createPhotoMarkerEl({
-            id: item.id,
-            name: item.name,
-            coverUrl: item.coverUrl,
-            photoCount: item.photoCount,
-            selected: item.id === selectedIdRef.current,
-            onClick: selectBuilding,
+            photoId: item.id,
+            buildingId: item.buildingId,
+            caption: item.caption,
+            coverUrl: item.url,
+            selected: item.id === focusPhotoIdRef.current,
+            onClick: selectPhotoMarker,
           });
           const marker = new maplibregl.Marker({ element: el })
             .setLngLat([item.lng, item.lat])
             .addTo(map);
           markersRef.current.push({
             id: item.id,
+            buildingId: item.buildingId,
             marker,
             el,
-            coverUrl: item.coverUrl,
+            coverUrl: item.url,
           });
         }
         requestAnimationFrame(() => {
@@ -411,10 +398,12 @@ export function MapView({ onMapReady }: MapViewProps = {}) {
         });
       };
 
-      markersIdleHandlerRef.current = mountPhotoMarkers;
-      map.once("idle", mountPhotoMarkers);
+      markersIdleHandlerRef.current = () => {
+        void mountPhotoMarkers();
+      };
+      map.once("idle", markersIdleHandlerRef.current);
     },
-    [clearMarkers, selectBuilding],
+    [clearMarkers, selectPhotoMarker, selectedTags],
   );
 
   const loadBuildings = useCallback(
@@ -517,12 +506,15 @@ export function MapView({ onMapReady }: MapViewProps = {}) {
       });
   }, []);
 
-  // Sync selected ring without reloading GeoJSON
+  // Sync selected ring on photo bubbles (by photo id when focused).
   useEffect(() => {
     for (const entry of markersRef.current) {
-      setMarkerSelected(entry.el, entry.id === selectedId);
+      const selected = focusPhotoId
+        ? entry.id === focusPhotoId
+        : entry.buildingId === selectedId;
+      setMarkerSelected(entry.el, selected);
     }
-  }, [selectedId]);
+  }, [selectedId, focusPhotoId]);
 
   useEffect(() => {
     if (!mapContainer.current || mapRef.current) return;
@@ -545,7 +537,7 @@ export function MapView({ onMapReady }: MapViewProps = {}) {
       bearing: BELGOROD_BEARING,
       minZoom: BELGOROD_MIN_ZOOM,
       maxBounds: BELGOROD_MAX_BOUNDS,
-      maxPitch: 60,
+      maxPitch: 0,
       renderWorldCopies: false,
       fadeDuration: 0,
       // Custom attribution lives in MapBottomBar (Figma 5605:3287).
@@ -697,15 +689,24 @@ export function MapView({ onMapReady }: MapViewProps = {}) {
           onSegmentChange={setMapSegment}
         />
 
+        <MapPalettePanel map={mapInstance} styleEpoch={styleEpoch} />
+
         {selectedId && (
           <BuildingPanel
             buildingId={selectedId}
             tags={tags}
+            focusPhotoId={focusPhotoId}
             coverHint={
-              markersRef.current.find((m) => m.id === selectedId)?.coverUrl ??
-              null
+              markersRef.current.find((m) =>
+                focusPhotoId
+                  ? m.id === focusPhotoId
+                  : m.buildingId === selectedId,
+              )?.coverUrl ?? null
             }
-            onClose={() => setSelectedId(null)}
+            onClose={() => {
+              setSelectedId(null);
+              setFocusPhotoId(null);
+            }}
             onChanged={() => {
               fullCityLoadedRef.current = false;
               void loadBuildings({ full: true });
