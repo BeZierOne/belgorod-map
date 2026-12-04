@@ -41,6 +41,8 @@ model Building {
   centroidLng Float
   osmId       String?  @unique
   photos      Photo[]
+  /// BM-28: photos that include this building (many-to-many).
+  photoLinks  PhotoBuilding[]
   corrections CorrectionRequest[]
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
@@ -50,6 +52,7 @@ model Building {
 
 model Photo {
   id         String          @id @default(cuid())
+  /// Legacy primary building (1:N). Prefer `buildings` join for multi-link (BM-28).
   buildingId String
   building   Building        @relation(fields: [buildingId], references: [id], onDelete: Cascade)
   url        String
@@ -57,14 +60,29 @@ model Photo {
   year       Int?
   visibility PhotoVisibility @default(public)
   order      Int             @default(0)
+  /// Shoot coordinates — photo marker (Figma bubble) is placed here (BM-28).
   lat        Float?
   lng        Float?
   tags       PhotoTag[]
+  /// BM-28: one photo → many buildings.
+  buildings  PhotoBuilding[]
   createdAt  DateTime        @default(now())
   updatedAt  DateTime        @updatedAt
 
   @@index([buildingId])
   @@index([visibility])
+  @@index([lat, lng])
+}
+
+/// Join: photo ↔ building (BM-28). Marker stays on Photo.lat/lng.
+model PhotoBuilding {
+  photoId    String
+  buildingId String
+  photo      Photo    @relation(fields: [photoId], references: [id], onDelete: Cascade)
+  building   Building @relation(fields: [buildingId], references: [id], onDelete: Cascade)
+
+  @@id([photoId, buildingId])
+  @@index([buildingId])
 }
 
 model Tag {

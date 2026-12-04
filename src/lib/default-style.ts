@@ -1,11 +1,11 @@
-import belgorodLightStyle from "./belgorod-light-style.json";
+import belgorodM207Style from "./belgorod-m207-style.json";
 
 /**
- * Clean light MapLibre basemap (OpenFreeMap / OpenMapTiles).
- * No POI icons, shop symbols, tourist landmarks, or place-label clutter —
- * streets, buildings, water, parks, and neighbourhood names only.
+ * Flat 2D MapLibre basemap (OpenFreeMap), styled like belgorod.m207.ru:
+ * dark ground, muted roads, 2D building fills. Age choropleth is painted
+ * on the GeoJSON overlay (see building-age-style.ts), not in this basemap.
  */
-export const DEFAULT_MAP_STYLE = belgorodLightStyle as unknown as {
+export const DEFAULT_MAP_STYLE = belgorodM207Style as unknown as {
   version: 8;
   name: string;
   metadata?: Record<string, unknown>;
@@ -25,9 +25,9 @@ export const BOOT_MAP_STYLE = DEFAULT_MAP_STYLE;
 export const BELGOROD_CENTER: [number, number] = [36.587, 50.595];
 export const BELGOROD_ZOOM = 15.4;
 
-/** Soft pitch so fill-extrusion buildings read as volumetric (still within maxBounds). */
-export const BELGOROD_PITCH = 42;
-export const BELGOROD_BEARING = -18;
+/** Flat 2D — no pitch / bearing (m207-style plan view). */
+export const BELGOROD_PITCH = 0;
+export const BELGOROD_BEARING = 0;
 
 /** Lowest zoom that still keeps the city in view (blocks country-scale zoom-out). */
 export const BELGOROD_MIN_ZOOM = 12;
@@ -95,7 +95,7 @@ export function belgorodBootTileUrls(): string[] {
 }
 
 /** Bump when shipped basemap paint/schema should replace stale DB/session copies. */
-export const SHIPPED_STYLE_VERSION = 4;
+export const SHIPPED_STYLE_VERSION = 1;
 
 /** True for the previous OSM-raster «исторический» default (and similar). */
 export function isLegacyRasterBasemap(style: unknown): boolean {
@@ -116,16 +116,26 @@ function styleVersion(style: unknown): number {
   return typeof v === "number" ? v : Number(v) || 0;
 }
 
-/** True when active style is our light theme but behind the shipped constant. */
+function styleTheme(style: unknown): string | undefined {
+  if (!style || typeof style !== "object") return undefined;
+  const meta = (style as { metadata?: Record<string, unknown> }).metadata;
+  const t = meta?.["belgorod:theme"];
+  return typeof t === "string" ? t : undefined;
+}
+
+/** True when active style should be replaced by the shipped 2D m207 basemap. */
 export function isStaleShippedBasemap(style: unknown): boolean {
   if (!style || typeof style !== "object") return false;
   if (isLegacyRasterBasemap(style)) return true;
-  const meta = (style as { metadata?: Record<string, unknown> }).metadata;
-  if (meta?.["belgorod:theme"] !== "light-clean") return false;
-  return styleVersion(style) < SHIPPED_STYLE_VERSION;
+  const theme = styleTheme(style);
+  if (theme === "m207-age-2d") {
+    return styleVersion(style) < SHIPPED_STYLE_VERSION;
+  }
+  // Migrate light-clean / dark-clean / unknown defaults.
+  return true;
 }
 
-/** Prefer shipped light style over stale DB / session cache of old defaults. */
+/** Prefer shipped 2D m207 style over stale DB / session cache of old defaults. */
 export function resolveMapStyle(style: unknown): object {
   if (isLegacyRasterBasemap(style) || isStaleShippedBasemap(style)) {
     return DEFAULT_MAP_STYLE;
