@@ -8,7 +8,7 @@ import {
 import { cn } from "@/components/ui/cn";
 
 const ZOOM_BTN =
-  "pointer-events-auto flex size-[52px] shrink-0 items-center justify-center rounded-[12px] border border-solid border-[#3a3a3a] bg-[#1d1d1d] text-white shadow-popup transition-colors hover:bg-[#262626] active:bg-[#141414] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[rgba(84,92,100,0.4)]";
+  "map-chrome-zoom pointer-events-auto flex size-[52px] shrink-0 items-center justify-center rounded-[12px] transition-[background] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[rgba(84,92,100,0.4)]";
 
 function ZoomIcon({ src, alt }: { src: string; alt: string }) {
   return (
@@ -48,7 +48,7 @@ export function ModeStubBanner({
         className,
       )}
     >
-      <p className="font-bbkv rounded-[8px] border border-[#3a3a3a] bg-[#1d1d1d]/90 px-3 py-1.5 text-[12px] text-[#f8f8f7] shadow-popup backdrop-blur-[2px]">
+      <p className="map-chrome-dark font-bbkv rounded-[8px] px-3 py-1.5 text-[12px] text-[#f8f8f7]">
         {text}
       </p>
     </div>
@@ -80,7 +80,7 @@ export function MapBottomBar({
       data-node-id="5605:3286"
     >
       <div
-        className="pointer-events-none flex items-center rounded-[2px] bg-[rgba(29,29,29,0.45)] px-1.5 py-0.5 backdrop-blur-[2px]"
+        className="map-chrome-attribution pointer-events-none flex items-center rounded-[2px] px-1.5 py-0.5"
         data-name="Attribution"
         title="© OpenStreetMap contributors"
       >

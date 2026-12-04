@@ -116,12 +116,12 @@ function SegmentFace({
         />
       </span>
       <span className="relative whitespace-nowrap">{segment.label}</span>
-      {showDivider ? (
-        <span
-          aria-hidden
-          className="pointer-events-none absolute bottom-0 right-0 top-0 w-px bg-[#3a3a3a]"
-        />
-      ) : null}
+            {showDivider ? (
+              <span
+                aria-hidden
+                className="map-segment-divider pointer-events-none absolute bottom-0 right-0 top-0 w-px"
+              />
+            ) : null}
     </span>
   );
 }
@@ -172,7 +172,7 @@ export function SegmentSwitcher({
               aria-selected
               data-segment={segment.id}
               onClick={() => select(segment.id)}
-              className="map-segment-active relative z-[1] shrink-0 rounded-[8px] border border-solid border-[#e1e3e5] bg-[#f7f8f8] shadow-popup"
+              className="map-segment-active map-chrome-active relative z-[1] shrink-0 rounded-[8px]"
               style={{ viewTransitionName: `map-seg-${segment.id}` }}
             >
               <SegmentFace segment={segment} selected />
@@ -183,7 +183,7 @@ export function SegmentSwitcher({
         return (
           <div
             key={`dark-${group.items.map((i) => i.id).join("-")}-${groupIndex}`}
-            className="map-segment-dark flex h-[52px] shrink-0 items-stretch overflow-hidden rounded-[10px] border border-solid border-[#3a3a3a] bg-[#1d1d1d] shadow-popup"
+            className="map-segment-dark map-chrome-dark flex h-[52px] shrink-0 items-stretch overflow-hidden rounded-[10px]"
           >
             {group.items.map((segment, itemIndex) => (
               <button
