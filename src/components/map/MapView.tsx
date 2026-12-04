@@ -27,6 +27,7 @@ import {
 } from "@/lib/buildings-api";
 import { TagFilter } from "./TagFilter";
 import { MapHeader } from "./MapHeader";
+import { MapPalettePanel } from "./MapPalettePanel";
 import { SiteLoadOverlay } from "./SiteLoadOverlay";
 import { useSession } from "next-auth/react";
 
@@ -149,6 +150,7 @@ export function MapView({ onMapReady }: MapViewProps = {}) {
   const [selectedTags, setSelectedTags] = useState<string[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [ready, setReady] = useState(false);
+  const [mapInstance, setMapInstance] = useState<Map | null>(null);
   const [styleEpoch, setStyleEpoch] = useState(0);
   const [status, setStatus] = useState("Загрузка карты…");
   /** First buildings fetch finished (ok or error) — for load overlay. */
@@ -567,6 +569,7 @@ export function MapView({ onMapReady }: MapViewProps = {}) {
       // Controls / secondary fetches only after tiles have won the first race.
       map.addControl(new maplibregl.NavigationControl(), "bottom-right");
       bindBuildingInteraction(map);
+      setMapInstance(map);
       setReady(true);
       onMapReadyRef.current?.(map);
 
@@ -583,6 +586,7 @@ export function MapView({ onMapReady }: MapViewProps = {}) {
       clearMarkers();
       mapRef.current?.remove();
       mapRef.current = null;
+      setMapInstance(null);
       clickBoundRef.current = false;
     };
   }, [clearMarkers, bindBuildingInteraction]);
@@ -667,6 +671,8 @@ export function MapView({ onMapReady }: MapViewProps = {}) {
             </p>
           )}
         </div>
+
+        <MapPalettePanel map={mapInstance} styleEpoch={styleEpoch} />
 
         {selectedId && (
           <BuildingPanel
