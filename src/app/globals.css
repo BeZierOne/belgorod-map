@@ -262,6 +262,58 @@ a {
   transform: none;
 }
 
+/* Bottom mode stub — short fade/rise when switching segments */
+@keyframes map-mode-stub-enter {
+  from {
+    opacity: 0;
+    transform: translate(-50%, 6px);
+  }
+  to {
+    opacity: 1;
+    transform: translate(-50%, 0);
+  }
+}
+
+.map-mode-stub-enter {
+  animation: map-mode-stub-enter 0.35s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/*
+ * Segment switcher detachment (Figma Меню + Segments):
+ * View Transitions morph chip geometry; skip old/new opacity crossfade so
+ * dark↔white chips don't blend into a grey ghost mid-flight.
+ */
+::view-transition-group(*) {
+  animation-duration: 0.42s;
+  animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: 0.01ms;
+}
+
+::view-transition-old(map-seg-buildings),
+::view-transition-old(map-seg-photos),
+::view-transition-old(map-seg-panoramas),
+::view-transition-old(map-seg-tags) {
+  animation: none;
+  opacity: 0;
+}
+
+::view-transition-new(map-seg-buildings),
+::view-transition-new(map-seg-photos),
+::view-transition-new(map-seg-panoramas),
+::view-transition-new(map-seg-tags) {
+  animation: none;
+  opacity: 1;
+}
+
+.map-segment-active,
+.map-segment-dark {
+  transform: translateZ(0);
+}
+
 @media (prefers-reduced-motion: reduce) {
   .site-load-logo-fill-mask {
     animation: none;
@@ -276,5 +328,14 @@ a {
 
   .site-shell-chrome {
     transform: none;
+  }
+
+  .map-mode-stub-enter {
+    animation: none;
+  }
+
+  .map-segment-backdrop,
+  .map-segment-selection {
+    transition: none !important;
   }
 }
