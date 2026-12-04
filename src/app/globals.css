@@ -309,8 +309,15 @@ a {
   opacity: 1;
 }
 
+/*
+ * Segment chips — Figma Segments/item + Chips (5605:3289):
+ * fill height 52px with strokeAlign OUTSIDE. border-box borders would
+ * eat 2px and crush dark-group padding (top-heavy / clipped faces).
+ * content-box keeps the 52px fill; 1px gradient stroke sits outside.
+ */
 .map-segment-active,
 .map-segment-dark {
+  box-sizing: content-box;
   transform: translateZ(0);
 }
 
