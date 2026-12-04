@@ -1,5 +1,6 @@
 import type { Map } from "maplibre-gl";
 import { DEFAULT_MAP_STYLE } from "@/lib/default-style";
+import { BUILDING_AGE_LAYER_IDS } from "@/lib/building-age-style";
 
 /** localStorage key for guest palette overrides. */
 export const MAP_PALETTE_STORAGE_KEY = "belgorod-map-palette-v1";
@@ -10,6 +11,10 @@ export type PaletteCategoryId =
   | "parks"
   | "landuse"
   | "roads"
+  | "paths"
+  | "footways"
+  | "pedestrian"
+  | "cycleways"
   | "railway"
   | "buildings"
   | "boundaries"
@@ -29,10 +34,18 @@ export type PaletteCategory = {
   targets: PaletteTarget[];
   /** Default hex used in the color input (normalized from style). */
   defaultColor: string;
+  /** Optional note under the English hint (e.g. age choropleth). */
+  noteRu?: string;
+  /**
+   * When set, the panel shows this as a section header above the row
+   * (only for the first category in a visual group).
+   */
+  groupRu?: string;
 };
 
-type StyleLayer = {
+type StyleLayerSpec = {
   id?: string;
+  type?: string;
   paint?: Record<string, unknown>;
 };
 
@@ -97,7 +110,7 @@ export function cssColorToHex(value: string): string | null {
 }
 
 function firstPaintColor(
-  layers: StyleLayer[],
+  layers: StyleLayerSpec[],
   layerId: string,
   paintProperty: string,
   fallback: string,
@@ -126,11 +139,36 @@ function paintTargets(
   return layerIds.map((layerId) => ({ layerId, paintProperty }));
 }
 
-const styleLayers = (DEFAULT_MAP_STYLE.layers ?? []) as StyleLayer[];
+/** MapLibre paint key for a live layer, with preferred override. */
+export function resolvePaintProperty(
+  layer: { type?: string } | StyleLayerSpec | undefined,
+  preferred?: string,
+): string | null {
+  if (!layer?.type) return preferred ?? null;
+  const byType: Record<string, string> = {
+    background: "background-color",
+    fill: "fill-color",
+    line: "line-color",
+    symbol: "text-color",
+    "fill-extrusion": "fill-extrusion-color",
+    circle: "circle-color",
+  };
+  const inferred = byType[layer.type];
+  if (preferred && inferred && preferred !== inferred) {
+    // Prefer the key that matches the live layer type (m207 building is fill, not extrusion).
+    return inferred;
+  }
+  return preferred ?? inferred ?? null;
+}
+
+const styleLayers = (DEFAULT_MAP_STYLE.layers ?? []) as StyleLayerSpec[];
 
 /**
- * Semantic paint groups for the active light basemap.
+ * Semantic paint groups for the active m207 2D basemap.
  * One color overrides every listed layer paint property (live preview).
+ *
+ * Path details are split by OpenMapTiles `subclass` (no separate sidewalk class —
+ * OSM sidewalks typically land as subclass=footway).
  */
 export const PALETTE_CATEGORIES: PaletteCategory[] = [
   {
@@ -142,7 +180,7 @@ export const PALETTE_CATEGORIES: PaletteCategory[] = [
       styleLayers,
       "background",
       "background-color",
-      "#f6f5f2",
+      "#1f1f1f",
     ),
   },
   {
@@ -157,14 +195,14 @@ export const PALETTE_CATEGORIES: PaletteCategory[] = [
         "text-color",
       ),
     ],
-    defaultColor: firstPaintColor(styleLayers, "water", "fill-color", "#c5d4db"),
+    defaultColor: firstPaintColor(styleLayers, "water", "fill-color", "#2a3a42"),
   },
   {
     id: "parks",
     labelRu: "Зелень",
     labelEn: "Parks / greenery",
     targets: paintTargets(["park", "landcover_wood"], "fill-color"),
-    defaultColor: firstPaintColor(styleLayers, "park", "fill-color", "#dfe8df"),
+    defaultColor: firstPaintColor(styleLayers, "park", "fill-color", "#1a2a1a"),
   },
   {
     id: "landuse",
@@ -178,7 +216,7 @@ export const PALETTE_CATEGORIES: PaletteCategory[] = [
       styleLayers,
       "landuse_residential",
       "fill-color",
-      "#eceae4",
+      "#222222",
     ),
   },
   {
@@ -191,7 +229,6 @@ export const PALETTE_CATEGORIES: PaletteCategory[] = [
           "tunnel_motorway_casing",
           "tunnel_motorway_inner",
           "road_pier",
-          "highway_path",
           "highway_minor",
           "highway_major_casing",
           "highway_major_inner",
@@ -210,41 +247,97 @@ export const PALETTE_CATEGORIES: PaletteCategory[] = [
       styleLayers,
       "highway_minor",
       "line-color",
-      "#b7b4ac",
+      "#484b4d",
+    ),
+  },
+  {
+    id: "paths",
+    labelRu: "Дорожки",
+    labelEn: "Paths / steps",
+    groupRu: "Мелкие пути",
+    targets: paintTargets(
+      ["highway_path", "highway_path_other"],
+      "line-color",
+    ),
+    defaultColor: firstPaintColor(
+      styleLayers,
+      "highway_path",
+      "line-color",
+      "#5a5e62",
+    ),
+  },
+  {
+    id: "footways",
+    labelRu: "Тротуары",
+    labelEn: "Footways",
+    noteRu: "В тайлах OMT тротуары = subclass footway",
+    targets: paintTargets(["highway_footway"], "line-color"),
+    defaultColor: firstPaintColor(
+      styleLayers,
+      "highway_footway",
+      "line-color",
+      "#6a6e72",
+    ),
+  },
+  {
+    id: "pedestrian",
+    labelRu: "Пешеходные",
+    labelEn: "Pedestrian",
+    targets: [
+      ...paintTargets(["highway_pedestrian"], "line-color"),
+      ...paintTargets(["road_area_pedestrian"], "fill-color"),
+    ],
+    defaultColor: firstPaintColor(
+      styleLayers,
+      "highway_pedestrian",
+      "line-color",
+      "#7a7e82",
+    ),
+  },
+  {
+    id: "cycleways",
+    labelRu: "Велодорожки",
+    labelEn: "Cycleways",
+    targets: paintTargets(["highway_cycleway"], "line-color"),
+    defaultColor: firstPaintColor(
+      styleLayers,
+      "highway_cycleway",
+      "line-color",
+      "#4a6a5a",
     ),
   },
   {
     id: "railway",
     labelRu: "Железная дорога",
     labelEn: "Railway",
+    // Dash gap layers stay background-colored (see syncLabelHalos).
     targets: paintTargets(
-      [
-        "railway_transit",
-        "railway_transit_dashline",
-        "railway_service",
-        "railway_service_dashline",
-        "railway",
-        "railway_dashline",
-      ],
+      ["railway_transit", "railway_service", "railway"],
       "line-color",
     ),
     defaultColor: firstPaintColor(
       styleLayers,
       "railway",
       "line-color",
-      "#d0ccc4",
+      "#3a3d40",
     ),
   },
   {
     id: "buildings",
     labelRu: "Здания",
     labelEn: "Buildings",
-    targets: paintTargets(["building"], "fill-extrusion-color"),
+    noteRu: "Возраст зданий (хороплет) перекрывает базовый цвет",
+    // m207 basemap uses fill (2D), not fill-extrusion. Age overlay
+    // `buildings-fill` keeps data-driven year colors on purpose.
+    targets: [
+      ...paintTargets(["building"], "fill-color"),
+      ...paintTargets(["building"], "fill-outline-color"),
+    ],
     defaultColor: firstPaintColor(
       styleLayers,
       "building",
-      "fill-extrusion-color",
-      "#e0ddd4",
+      "fill-color",
+      "#2a2c2e",
     ),
   },
   {
@@ -269,7 +362,7 @@ export const PALETTE_CATEGORIES: PaletteCategory[] = [
       styleLayers,
       "label_other",
       "text-color",
-      "#6a6760",
+      "#8f8f8f",
     ),
   },
 ];
@@ -345,7 +438,13 @@ const LABEL_HALO_LAYER_IDS = [
   "label_other",
 ] as const;
 
-/** Keep label halos readable when the map background changes. */
+const RAIL_DASH_LAYER_IDS = [
+  "railway_transit_dashline",
+  "railway_service_dashline",
+  "railway_dashline",
+] as const;
+
+/** Keep label halos + rail dash gaps readable when the map background changes. */
 function syncLabelHalos(map: Map, backgroundHex: string): void {
   for (const layerId of LABEL_HALO_LAYER_IDS) {
     if (!map.getLayer(layerId)) continue;
@@ -355,18 +454,30 @@ function syncLabelHalos(map: Map, backgroundHex: string): void {
       /* ignore */
     }
   }
-  // Railway dash gaps use background-colored dashes in the light style.
-  for (const layerId of [
-    "railway_transit_dashline",
-    "railway_service_dashline",
-    "railway_dashline",
-  ] as const) {
+  for (const layerId of RAIL_DASH_LAYER_IDS) {
     if (!map.getLayer(layerId)) continue;
     try {
       map.setPaintProperty(layerId, "line-color", backgroundHex);
     } catch {
       /* ignore */
     }
+  }
+}
+
+function setLayerPaint(
+  map: Map,
+  layerId: string,
+  preferredProperty: string,
+  value: unknown,
+): void {
+  const layer = map.getLayer(layerId);
+  if (!layer) return;
+  const paintProperty = resolvePaintProperty(layer, preferredProperty);
+  if (!paintProperty) return;
+  try {
+    map.setPaintProperty(layerId, paintProperty as "fill-color", value as never);
+  } catch {
+    /* layer type mismatch / style mid-swap */
   }
 }
 
@@ -380,16 +491,7 @@ export function applyCategoryColor(
   if (!cat) return;
   const hex = normalizeHex(color);
   for (const { layerId, paintProperty } of cat.targets) {
-    if (!map.getLayer(layerId)) continue;
-    try {
-      map.setPaintProperty(
-        layerId,
-        paintProperty as "fill-color",
-        hex,
-      );
-    } catch {
-      /* layer type mismatch / style mid-swap */
-    }
+    setLayerPaint(map, layerId, paintProperty, hex);
   }
   if (categoryId === "background") {
     syncLabelHalos(map, hex);
@@ -405,25 +507,25 @@ export function resetCategoryToDefault(
     ? PALETTE_CATEGORIES.filter((c) => c.id === categoryId)
     : PALETTE_CATEGORIES;
 
-  const layers = (DEFAULT_MAP_STYLE.layers ?? []) as StyleLayer[];
+  const layers = (DEFAULT_MAP_STYLE.layers ?? []) as StyleLayerSpec[];
 
   for (const cat of cats) {
     for (const { layerId, paintProperty } of cat.targets) {
       if (!map.getLayer(layerId)) continue;
       const layer = layers.find((l) => l.id === layerId);
-      const original = layer?.paint?.[paintProperty];
+      const resolved = resolvePaintProperty(layer, paintProperty);
+      if (!resolved) continue;
+      const original = layer?.paint?.[resolved] ?? layer?.paint?.[paintProperty];
       if (original === undefined) continue;
-      try {
-        map.setPaintProperty(
-          layerId,
-          paintProperty as "fill-color",
-          original as never,
-        );
-      } catch {
-        /* ignore */
-      }
+      setLayerPaint(map, layerId, resolved, original);
     }
   }
+
+  // Re-sync halos/dashes to current background (default or still overridden).
+  const bg =
+    loadPaletteOverrides().background ??
+    PALETTE_CATEGORIES.find((c) => c.id === "background")?.defaultColor;
+  if (bg) syncLabelHalos(map, bg);
 }
 
 /** Re-apply stored overrides after map load / setStyle. */
@@ -435,4 +537,13 @@ export function applyPaletteOverrides(
     const color = overrides[cat.id];
     if (color) applyCategoryColor(map, cat.id, color);
   }
+  // Background last so rail dash gaps / label halos win after railway paint.
+  if (overrides.background) {
+    syncLabelHalos(map, normalizeHex(overrides.background));
+  }
+}
+
+/** True when the GeoJSON age choropleth is present (palette won't recolor those fills). */
+export function buildingAgeChoroplethActive(map: Map): boolean {
+  return Boolean(map.getLayer(BUILDING_AGE_LAYER_IDS.fill));
 }
