@@ -123,60 +123,72 @@ export function MapPalettePanel({ map, styleEpoch }: MapPalettePanelProps) {
             </button>
           </div>
 
-          <ul className="max-h-[min(52vh,22rem)] space-y-2.5 overflow-y-auto px-3.5 py-3">
+          <ul className="max-h-[min(52vh,26rem)] space-y-2.5 overflow-y-auto px-3.5 py-3">
             {PALETTE_CATEGORIES.map((cat) => (
-              <li key={cat.id} className="flex items-center gap-3">
-                <label
-                  className="relative h-9 w-9 shrink-0 cursor-pointer overflow-hidden rounded-[8px] border border-[rgba(16,15,14,0.18)] shadow-[inset_0_0_0_1px_rgba(255,255,255,0.35)]"
-                  title={`${cat.labelRu} / ${cat.labelEn}`}
-                >
-                  <span
-                    className="pointer-events-none absolute inset-0"
-                    style={{ background: colors[cat.id] }}
-                    aria-hidden
-                  />
+              <li key={cat.id} className="list-none">
+                {cat.groupRu ? (
+                  <p className="font-bbkv mb-2 mt-1 text-[11px] font-bold uppercase tracking-wide text-[var(--text-secondary)] first:mt-0">
+                    {cat.groupRu}
+                  </p>
+                ) : null}
+                <div className="flex items-center gap-3">
+                  <label
+                    className="relative h-9 w-9 shrink-0 cursor-pointer overflow-hidden rounded-[8px] border border-[rgba(16,15,14,0.18)] shadow-[inset_0_0_0_1px_rgba(255,255,255,0.35)]"
+                    title={`${cat.labelRu} / ${cat.labelEn}`}
+                  >
+                    <span
+                      className="pointer-events-none absolute inset-0"
+                      style={{ background: colors[cat.id] }}
+                      aria-hidden
+                    />
+                    <input
+                      type="color"
+                      value={colors[cat.id]}
+                      onChange={(e) => setCategoryColor(cat.id, e.target.value)}
+                      className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
+                      aria-label={`${cat.labelRu} / ${cat.labelEn}`}
+                    />
+                  </label>
+                  <div className="min-w-0 flex-1">
+                    <p className="font-bbkv truncate text-[14px] leading-tight text-[var(--text-ink)]">
+                      {cat.labelRu}
+                    </p>
+                    <p className="font-bbkv truncate text-[11px] leading-tight text-[var(--text-muted)]">
+                      {cat.labelEn}
+                    </p>
+                    {cat.noteRu ? (
+                      <p className="font-bbkv mt-0.5 text-[10px] leading-snug text-[var(--text-muted)] opacity-80">
+                        {cat.noteRu}
+                      </p>
+                    ) : null}
+                  </div>
                   <input
-                    type="color"
+                    type="text"
                     value={colors[cat.id]}
-                    onChange={(e) => setCategoryColor(cat.id, e.target.value)}
-                    className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
-                    aria-label={`${cat.labelRu} / ${cat.labelEn}`}
+                    spellCheck={false}
+                    onChange={(e) => {
+                      const v = e.target.value.trim();
+                      if (/^#[0-9a-fA-F]{6}$/.test(v)) {
+                        setCategoryColor(cat.id, v);
+                      } else {
+                        setColors((prev) => ({ ...prev, [cat.id]: v }));
+                      }
+                    }}
+                    onBlur={(e) => {
+                      const v = e.target.value.trim();
+                      if (/^#[0-9a-fA-F]{3,6}$/.test(v)) {
+                        setCategoryColor(cat.id, v);
+                      } else {
+                        setColors((prev) => ({
+                          ...prev,
+                          [cat.id]: defaultPaletteColors()[cat.id],
+                        }));
+                      }
+                    }}
+                    className="font-bbkv w-[5.6rem] shrink-0 rounded-[8px] border border-[var(--border-input)] bg-white px-2 py-1.5 text-[12px] uppercase tracking-wide text-[var(--text-ink)] outline-none focus:border-[rgba(27,113,242,0.55)]"
+                    aria-label={`HEX ${cat.labelRu}`}
                   />
-                </label>
-                <div className="min-w-0 flex-1">
-                  <p className="font-bbkv truncate text-[14px] leading-tight text-[var(--text-ink)]">
-                    {cat.labelRu}
-                  </p>
-                  <p className="font-bbkv truncate text-[11px] leading-tight text-[var(--text-muted)]">
-                    {cat.labelEn}
-                  </p>
                 </div>
-                <input
-                  type="text"
-                  value={colors[cat.id]}
-                  spellCheck={false}
-                  onChange={(e) => {
-                    const v = e.target.value.trim();
-                    if (/^#[0-9a-fA-F]{6}$/.test(v)) {
-                      setCategoryColor(cat.id, v);
-                    } else {
-                      setColors((prev) => ({ ...prev, [cat.id]: v }));
-                    }
-                  }}
-                  onBlur={(e) => {
-                    const v = e.target.value.trim();
-                    if (/^#[0-9a-fA-F]{3,6}$/.test(v)) {
-                      setCategoryColor(cat.id, v);
-                    } else {
-                      setColors((prev) => ({
-                        ...prev,
-                        [cat.id]: defaultPaletteColors()[cat.id],
-                      }));
-                    }
-                  }}
-                  className="font-bbkv w-[5.6rem] shrink-0 rounded-[8px] border border-[var(--border-input)] bg-white px-2 py-1.5 text-[12px] uppercase tracking-wide text-[var(--text-ink)] outline-none focus:border-[rgba(27,113,242,0.55)]"
-                  aria-label={`HEX ${cat.labelRu}`}
-                />
               </li>
             ))}
           </ul>
