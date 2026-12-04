@@ -36,6 +36,8 @@ import {
 } from "@/lib/photos-api";
 import { TagFilter } from "./TagFilter";
 import { MapHeader } from "./MapHeader";
+import { MapBottomBar, ModeStubBanner } from "./MapBottomBar";
+import { type MapSegmentId } from "./SegmentSwitcher";
 import { MapPalettePanel } from "./MapPalettePanel";
 import { SiteLoadOverlay } from "./SiteLoadOverlay";
 import { useSession } from "next-auth/react";
@@ -56,6 +58,12 @@ const BuildingPanel = dynamic(
 
 /** Temporary hide for «режим команды» hint under tags. Set true to restore. */
 const SHOW_TEAM_MODE_HINT = false;
+
+/**
+ * Tag chip filter bar (bottom-left) — hidden while bottom chrome uses Figma
+ * segments. Keep TagFilter mount path behind this flag for easy restore.
+ */
+const SHOW_TAGS_PANEL = false;
 
 /** Max time the site load overlay may stay up before forced dismiss. */
 const SITE_LOAD_MAX_MS = 8000;
@@ -176,6 +184,8 @@ export function MapView({ onMapReady }: MapViewProps = {}) {
   const [loadPhase, setLoadPhase] = useState<"loading" | "exiting" | "done">(
     "loading",
   );
+  /** Bottom chrome content mode (Figma Segments). Default matches Guest Map. */
+  const [mapSegment, setMapSegment] = useState<MapSegmentId>("panoramas");
 
   selectedIdRef.current = selectedId;
   focusPhotoIdRef.current = focusPhotoId;
@@ -530,7 +540,8 @@ export function MapView({ onMapReady }: MapViewProps = {}) {
       maxPitch: 0,
       renderWorldCopies: false,
       fadeDuration: 0,
-      attributionControl: { compact: true },
+      // Custom attribution lives in MapBottomBar (Figma 5605:3287).
+      attributionControl: false,
     });
     mapRef.current = map;
     bootStyleRef.current = BOOT_MAP_STYLE;
@@ -559,8 +570,7 @@ export function MapView({ onMapReady }: MapViewProps = {}) {
         console.info(`[belgorod-map] load event in ${Math.round(ms)}ms`);
       }
 
-      // Controls / secondary fetches only after tiles have won the first race.
-      map.addControl(new maplibregl.NavigationControl(), "bottom-right");
+      // Zoom controls live in MapBottomBar (Figma Zoom buttons).
       bindBuildingInteraction(map);
       setMapInstance(map);
       setReady(true);
@@ -652,18 +662,32 @@ export function MapView({ onMapReady }: MapViewProps = {}) {
       >
         <MapHeader isTeam={isTeam} status={status} />
 
-        <div className="pointer-events-none absolute bottom-4 left-4">
-          <TagFilter
-            tags={tags}
-            selected={selectedTags}
-            onChange={setSelectedTags}
-          />
-          {SHOW_TEAM_MODE_HINT && isTeam && (
-            <p className="pointer-events-none mt-2 text-xs text-[#100f0e]/80 drop-shadow-[0_1px_2px_rgba(255,255,255,0.8)]">
-              Режим команды: клик по контуру здания → загрузка фото и тегов
-            </p>
-          )}
-        </div>
+        {SHOW_TAGS_PANEL ? (
+          <div className="pointer-events-none absolute bottom-4 left-4">
+            <TagFilter
+              tags={tags}
+              selected={selectedTags}
+              onChange={setSelectedTags}
+            />
+            {SHOW_TEAM_MODE_HINT && isTeam && (
+              <p className="pointer-events-none mt-2 text-xs text-[#100f0e]/80 drop-shadow-[0_1px_2px_rgba(255,255,255,0.8)]">
+                Режим команды: клик по контуру здания → загрузка фото и тегов
+              </p>
+            )}
+          </div>
+        ) : null}
+
+        <ModeStubBanner
+          key={mapSegment}
+          segment={mapSegment}
+          className="map-mode-stub-enter"
+        />
+
+        <MapBottomBar
+          map={mapInstance}
+          segment={mapSegment}
+          onSegmentChange={setMapSegment}
+        />
 
         <MapPalettePanel map={mapInstance} styleEpoch={styleEpoch} />
 

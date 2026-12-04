@@ -262,6 +262,132 @@ a {
   transform: none;
 }
 
+/* Bottom mode stub — short fade/rise when switching segments */
+@keyframes map-mode-stub-enter {
+  from {
+    opacity: 0;
+    transform: translate(-50%, 6px);
+  }
+  to {
+    opacity: 1;
+    transform: translate(-50%, 0);
+  }
+}
+
+.map-mode-stub-enter {
+  animation: map-mode-stub-enter 0.35s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/*
+ * Segment switcher detachment (Figma Меню + Segments):
+ * View Transitions morph chip geometry; skip old/new opacity crossfade so
+ * dark↔white chips don't blend into a grey ghost mid-flight.
+ */
+::view-transition-group(*) {
+  animation-duration: 0.42s;
+  animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: 0.01ms;
+}
+
+::view-transition-old(map-seg-buildings),
+::view-transition-old(map-seg-photos),
+::view-transition-old(map-seg-panoramas),
+::view-transition-old(map-seg-tags) {
+  animation: none;
+  opacity: 0;
+}
+
+::view-transition-new(map-seg-buildings),
+::view-transition-new(map-seg-photos),
+::view-transition-new(map-seg-panoramas),
+::view-transition-new(map-seg-tags) {
+  animation: none;
+  opacity: 1;
+}
+
+.map-segment-active,
+.map-segment-dark {
+  transform: translateZ(0);
+}
+
+/*
+ * Bottom chrome paints — Figma HWMM2VQeG6RWoVb2NznbRh / 5605:3286
+ * Fills are solid; strokes are LINEAR gradients (Plugin API + SVG export).
+ * Angle ≈163deg matches shared gradientTransform / SVG vectors on segments.
+ * Zoom uses the same local gradient (containers are net-unrotated in app).
+ */
+:root {
+  --map-chrome-dark-fill: #1d1d1d;
+  --map-chrome-active-fill: #f7f8f8;
+  --map-chrome-stroke-dark: linear-gradient(163deg, #3a3a3a 0%, #1d1d1d 100%);
+  --map-chrome-stroke-active: linear-gradient(
+    163deg,
+    #e1e3e5 0%,
+    rgba(222, 222, 222, 0) 100%
+  );
+  /* Zoom containers — Figma drop shadows use #141518, not cream Shadow-popup */
+  --map-chrome-shadow-dark:
+    0 3px 7px rgba(20, 21, 24, 0.1),
+    0 14px 14px rgba(20, 21, 24, 0.09),
+    0 30px 18px rgba(20, 21, 24, 0.05),
+    0 54px 22px rgba(20, 21, 24, 0.01),
+    0 85px 24px rgba(20, 21, 24, 0);
+}
+
+/* padding-box fill + border-box gradient stroke (keeps border-radius) */
+.map-chrome-dark {
+  border: 1px solid transparent;
+  background:
+    linear-gradient(var(--map-chrome-dark-fill), var(--map-chrome-dark-fill))
+      padding-box,
+    var(--map-chrome-stroke-dark) border-box;
+}
+
+.map-chrome-active {
+  border: 1px solid transparent;
+  background:
+    linear-gradient(
+        var(--map-chrome-active-fill),
+        var(--map-chrome-active-fill)
+      )
+      padding-box,
+    var(--map-chrome-stroke-active) border-box;
+}
+
+.map-chrome-zoom {
+  border: 1px solid transparent;
+  color: #f8f8f7;
+  box-shadow: var(--map-chrome-shadow-dark);
+  background:
+    linear-gradient(var(--map-chrome-dark-fill), var(--map-chrome-dark-fill))
+      padding-box,
+    var(--map-chrome-stroke-dark) border-box;
+}
+
+.map-chrome-zoom:hover {
+  --map-chrome-dark-fill: #262626;
+}
+
+.map-chrome-zoom:active {
+  --map-chrome-dark-fill: #141414;
+}
+
+/* In-group divider — same dark stroke gradient as Figma Segments/item Default */
+.map-segment-divider {
+  background: var(--map-chrome-stroke-dark);
+}
+
+/* Attribution — solid white @ 15% + background blur (Figma 5605:3287) */
+.map-chrome-attribution {
+  background: rgba(255, 255, 255, 0.15);
+  backdrop-filter: blur(2px);
+  -webkit-backdrop-filter: blur(2px);
+}
+
 @media (prefers-reduced-motion: reduce) {
   .site-load-logo-fill-mask {
     animation: none;
@@ -276,5 +402,14 @@ a {
 
   .site-shell-chrome {
     transform: none;
+  }
+
+  .map-mode-stub-enter {
+    animation: none;
+  }
+
+  .map-segment-backdrop,
+  .map-segment-selection {
+    transition: none !important;
   }
 }
