@@ -657,7 +657,8 @@ export function BuildingPanel({
                   />
                 </div>
 
-                <div className="flex w-full items-start gap-2 bg-[#1d1d1d] p-[18px]">
+                {/* Same horizontal inset as card body (px-6 / 24px) — Figma Кнопки was 18px and looked broken */}
+                <div className="flex w-full items-start gap-2 bg-[#1d1d1d] px-6 py-[18px]">
                   {isTeam ? (
                     <Button
                       type="button"

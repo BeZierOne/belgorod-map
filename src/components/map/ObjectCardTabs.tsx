@@ -224,6 +224,7 @@ export function ObjectCardTabs({
               aria-selected={active}
               onClick={() => setTab(t.id)}
               className={cn(
+                /* First tab: no left pad so label shares the card’s px-6 edge with title/CTA */
                 "font-bbkv shrink-0 whitespace-nowrap pb-[7px] pt-[5px] text-[14px] leading-normal text-[#f8f8f7] transition-[border-color,font-weight]",
                 i === 0 ? "pr-3" : "px-3",
                 active
