@@ -21,22 +21,27 @@ export function MapHeader({
 
   return (
     <div className="pointer-events-none absolute left-4 top-4 z-10 flex items-start gap-3">
-      <div className="shadow-popup pointer-events-auto flex w-[379px] shrink-0 items-start justify-between rounded-xl bg-cream px-[18px] pb-3 pt-4">
+      {/* Dark logo block — Figma 5624:2518 / Guest Map 5605:3279 */}
+      <div
+        className="map-chrome-dark pointer-events-auto flex w-[379px] shrink-0 items-start justify-between rounded-[12px] px-[18px] py-4"
+        style={{ boxShadow: "var(--map-chrome-shadow-dark)" }}
+        data-node-id="5624:2518"
+      >
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img
-          src="/brand/privet-iz-belgoroda.svg"
+          src="/brand/privet-iz-belgoroda-white.svg"
           alt="Привѣтъ изъ Бѣлгорода"
           width={139}
           height={76}
           className="h-[76px] w-[139px] shrink-0"
         />
         <div className="flex flex-col items-start gap-[13px]">
-          <p className="font-bbkv whitespace-nowrap text-base leading-[13px] text-ink">
+          <p className="font-bbkv whitespace-nowrap text-base leading-4 text-[#fafafa]">
             Интерактивная карта
             <br />
             c архивными фото
           </p>
-          <Button variant="secondary" size="m" type="button">
+          <Button variant="darkMuted" size="m" type="button">
             Почитать о проекте
           </Button>
         </div>

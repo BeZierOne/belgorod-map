@@ -17,6 +17,8 @@ export type ModalProps = {
    * no modal semantics — map/chrome stay interactive behind it.
    */
   modal?: boolean;
+  /** Dark object-card chrome (Figma 5624:2576) — default stays light for UI kit. */
+  tone?: "light" | "dark";
 };
 
 /** Shell: white card + Shadow-popup + 12px radius (Figma попап). */
@@ -27,15 +29,20 @@ export function Modal({
   style,
   children,
   modal = true,
+  tone = "light",
 }: ModalProps) {
   if (!open) return null;
+  const dark = tone === "dark";
   return (
     <div
       role="dialog"
       aria-modal={modal ? "true" : "false"}
       style={style}
       className={cn(
-        "shadow-popup relative flex w-full max-w-[500px] flex-col items-start overflow-hidden rounded-[12px] bg-white",
+        "relative flex w-full flex-col items-start overflow-hidden rounded-[12px]",
+        dark
+          ? "map-chrome-dark max-w-[600px] shadow-none"
+          : "shadow-popup max-w-[500px] bg-white",
         className,
       )}
     >
