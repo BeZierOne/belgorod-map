@@ -20,12 +20,11 @@ import {
   RadioGroup,
   TextField,
   Upload,
-  YearBadge,
   fileKindFromName,
   type UploadFile,
 } from "@/components/ui";
 import { cn } from "@/components/ui/cn";
-import { PhotoGallery } from "./PhotoGallery";
+import { ObjectCardTabs } from "./ObjectCardTabs";
 
 type Tag = { id: string; slug: string; nameRu: string };
 type Photo = {
@@ -43,6 +42,7 @@ type BuildingDetail = {
   address: string | null;
   note: string | null;
   year: number | null;
+  status: string | null;
   centroidLat: number;
   centroidLng: number;
   photos: Photo[];
@@ -76,9 +76,6 @@ function formatMeta(data: BuildingDetail) {
   return coords;
 }
 
-/** Figma Guest Map cover height — keep loading skeleton + gallery in sync. */
-const COVER_H = 259;
-
 export function BuildingPanel({
   buildingId,
   tags,
@@ -101,7 +98,7 @@ export function BuildingPanel({
   const [data, setData] = useState<BuildingDetail | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  /** Team-only: view card vs add/edit form (Figma 27:1513). */
+  /** Team-only: view card vs add/edit form. */
   const [mode, setMode] = useState<"view" | "edit">("view");
   const [uploading, setUploading] = useState(false);
 
@@ -120,6 +117,7 @@ export function BuildingPanel({
   const [modeAnimKey, setModeAnimKey] = useState(0);
   /** Active slide in the cover gallery (only meaningful when photos.length > 1). */
   const [photoIndex, setPhotoIndex] = useState(0);
+  const [descExpanded, setDescExpanded] = useState(false);
   const closeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   async function load() {
@@ -135,13 +133,7 @@ export function BuildingPanel({
       const focusIdx = focusPhotoId
         ? json.photos.findIndex((p) => p.id === focusPhotoId)
         : -1;
-      setPhotoIndex(
-        focusIdx >= 0
-          ? focusIdx
-          : json.photos.length
-            ? 0
-            : 0,
-      );
+      setPhotoIndex(focusIdx >= 0 ? focusIdx : json.photos.length ? 0 : 0);
       return json;
     } catch (e) {
       setError(e instanceof Error ? e.message : "Ошибка");
@@ -161,6 +153,7 @@ export function BuildingPanel({
     setSelectedTags([]);
     setVisibility("team_only");
     setPhotoIndex(0);
+    setDescExpanded(false);
     setModeAnimKey((k) => k + 1);
     void load();
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -333,7 +326,6 @@ export function BuildingPanel({
       setYear("");
       setSelectedTags([]);
       setVisibility("team_only");
-      // Return to view and reload building/photos so the popup shows fresh state
       setMode("view");
       setModeAnimKey((k) => k + 1);
       const refreshed = await load();
@@ -358,18 +350,17 @@ export function BuildingPanel({
   const cover = photos[0] ?? null;
   const title = data?.name || data?.address || "Здание";
   const meta = data ? formatMeta(data) : "";
-  // Caption / year / tags follow the active gallery slide (plain cover when 1 photo)
-  const description = activePhoto?.caption || data?.note || null;
-  const displayYear = activePhoto?.year ?? data?.year ?? null;
+  const description = data?.note || activePhoto?.caption || null;
+  const nowLabel = data?.status?.trim() || null;
   const displayTags = useMemo(() => {
     if (!activePhoto) return [] as Tag[];
     return activePhoto.tags;
   }, [activePhoto]);
 
-  const showPhotoCard = Boolean(cover) && mode === "view";
   const panelOpen = entered && !closing;
+  const descLong = Boolean(description && description.length > 160);
 
-  // Non-blocking popup — Figma Guest Map 24:1088: 16px inset, попап top-right
+  // Non-blocking popup — Figma Guest Map 5605:3279 dark object card
   return (
     <div
       className={cn(
@@ -381,6 +372,7 @@ export function BuildingPanel({
       <Modal
         open
         modal={false}
+        tone="dark"
         onClose={requestClose}
         className={cn(
           "pointer-events-auto max-h-[calc(100dvh-2rem)] w-full shrink-0 overflow-y-auto transition-[transform,opacity] ease-[cubic-bezier(0.22,1,0.36,1)]",
@@ -391,6 +383,7 @@ export function BuildingPanel({
         style={
           {
             transitionDuration: `${PANEL_MS}ms`,
+            boxShadow: "var(--map-chrome-shadow-dark)",
           } as CSSProperties
         }
       >
@@ -400,46 +393,31 @@ export function BuildingPanel({
             aria-busy="true"
             aria-label="Загрузка"
           >
-            {coverHint ? (
-              <>
-                {/* Same 259px cover frame as PhotoGallery — prevents CLS on data arrival. */}
-                <div
-                  className="relative w-full shrink-0 overflow-hidden rounded-t-[12px] bg-[#dbdbdb]"
-                  style={{ height: COVER_H }}
-                >
+            <div className="relative flex w-full flex-col gap-3 px-6 pb-4 pt-6">
+              <CloseButton
+                variant="dark"
+                onClick={requestClose}
+                className="absolute right-6 top-6 z-[2]"
+              />
+              {coverHint ? (
+                <div className="aspect-[552/275] w-full overflow-hidden rounded-[8px] bg-[#141414]">
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img
                     src={coverHint}
                     alt=""
-                    width={500}
-                    height={COVER_H}
-                    loading="eager"
-                    decoding="async"
-                    fetchPriority="high"
-                    className="absolute inset-0 size-full object-cover"
+                    className="size-full object-cover opacity-70"
                     draggable={false}
                   />
-                  <CloseButton
-                    onClick={requestClose}
-                    className="absolute right-3 top-3 z-[2]"
-                  />
                 </div>
-                <div className="flex w-full flex-col items-start gap-2 border-b border-[rgba(42,38,33,0.1)] px-6 pb-4 pt-4">
-                  <div className="h-4 w-[72%] max-w-[280px] rounded bg-[#ececeb]" />
-                  <div className="h-7 w-[48%] max-w-[200px] rounded bg-[#e4e3e1]" />
-                </div>
-              </>
-            ) : (
-              <div className="flex w-full items-start gap-3 border-b border-[rgba(42,38,33,0.1)] px-6 pt-6">
-                <div className="flex min-w-0 flex-1 flex-col items-start gap-2 pb-4">
-                  <div className="h-4 w-[70%] max-w-[260px] rounded bg-[#ececeb]" />
-                  <div className="h-7 w-[45%] max-w-[180px] rounded bg-[#e4e3e1]" />
-                </div>
-                <CloseButton onClick={requestClose} />
-              </div>
-            )}
-            <div className="flex w-full items-center gap-2 border-b border-[rgba(42,38,33,0.1)] px-6 pb-[18px] pt-6 text-sm text-[#515151]">
-              <Loader size={16} className="text-ink" />
+              ) : (
+                <>
+                  <div className="h-4 w-[70%] max-w-[280px] rounded bg-[#2a2a2a]" />
+                  <div className="h-8 w-[55%] max-w-[240px] rounded bg-[#333]" />
+                </>
+              )}
+            </div>
+            <div className="flex w-full items-center gap-2 px-6 pb-[18px] pt-2 text-sm text-[#cdcdcd]">
+              <Loader size={16} className="text-[#f8f8f7]" />
               <span className="font-bbkv">Загрузка…</span>
             </div>
           </div>
@@ -462,26 +440,26 @@ export function BuildingPanel({
         {data && !loading && (
           <div
             key={`${mode}-${modeAnimKey}`}
-            className="building-panel-mode w-full"
+            className="building-panel-mode flex w-full flex-col"
             style={{ animationDuration: `${MODE_MS}ms` }}
           >
             {mode === "edit" && isTeam ? (
               <>
-                <div className="flex w-full items-start gap-3 border-b border-[rgba(42,38,33,0.1)] px-6 pt-6">
+                <div className="relative flex w-full items-start gap-3 px-6 pt-6">
                   <div className="flex min-w-0 flex-1 flex-col items-start pb-4">
-                    <div className="font-bbkv w-full text-[24px] font-bold leading-normal text-[#100f0e]">
+                    <div className="font-bbkv w-full text-[24px] font-bold leading-normal text-[#f6f5f5]">
                       {title}
                     </div>
                   </div>
-                  <CloseButton onClick={requestClose} />
+                  <CloseButton variant="dark" onClick={requestClose} />
                 </div>
 
                 <form
                   onSubmit={onSave}
-                  className="font-bbkv flex w-full flex-col items-start gap-6 px-6 pb-6 pt-3"
+                  className="font-bbkv flex w-full flex-col items-start gap-6 px-6 pb-6 pt-3 text-[#f6f5f5]"
                 >
                   {error && <p className="text-sm text-[#f7010d]">{error}</p>}
-                  <FormField label="Описание">
+                  <FormField label="Описание" labelClassName="text-[#f6f5f5]">
                     <TextField
                       value={caption}
                       onChange={(e) => setCaption(e.target.value)}
@@ -489,7 +467,7 @@ export function BuildingPanel({
                       maxLength={300}
                     />
                   </FormField>
-                  <FormField label="Год">
+                  <FormField label="Год" labelClassName="text-[#f6f5f5]">
                     <Input
                       narrow
                       value={year}
@@ -498,7 +476,7 @@ export function BuildingPanel({
                       placeholder="1910"
                     />
                   </FormField>
-                  <FormField label="Фото">
+                  <FormField label="Фото" labelClassName="text-[#f6f5f5]">
                     <Upload
                       files={uploadMeta}
                       error={uploadError}
@@ -515,7 +493,7 @@ export function BuildingPanel({
                       }}
                     />
                   </FormField>
-                  <FormField label="Тэги">
+                  <FormField label="Тэги" labelClassName="text-[#f6f5f5]">
                     <div className="flex flex-wrap content-start items-center gap-1 pt-[6px]">
                       {TAG_OPTIONS.map((slug) => {
                         const on = selectedTags.includes(slug);
@@ -538,7 +516,11 @@ export function BuildingPanel({
                       })}
                     </div>
                   </FormField>
-                  <FormField label="Видимость" align="center">
+                  <FormField
+                    label="Видимость"
+                    align="center"
+                    labelClassName="text-[#f6f5f5]"
+                  >
                     <RadioGroup
                       name="photo-visibility"
                       value={visibility}
@@ -551,17 +533,17 @@ export function BuildingPanel({
                       ]}
                     />
                   </FormField>
-                  <div className="h-px w-full bg-[#ccc]" />
+                  <div className="h-px w-full bg-[#3c3c3c]" />
                   <Button
                     type="submit"
-                    variant="primary"
+                    variant="secondary"
                     size="L"
                     disabled={uploading}
                     className="disabled:opacity-50"
                   >
                     {uploading ? (
                       <span className="inline-flex items-center gap-2">
-                        <Loader size={12} className="text-cream" />
+                        <Loader size={12} className="text-[#515151]" />
                         Сохранение…
                       </span>
                     ) : (
@@ -572,78 +554,115 @@ export function BuildingPanel({
               </>
             ) : (
               <>
-                {showPhotoCard ? (
-                  <div className="flex w-full flex-col items-start border-b border-[rgba(42,38,33,0.1)]">
-                    <PhotoGallery
-                      photos={photos}
-                      alt={title}
-                      index={photoIndex}
-                      onIndexChange={setPhotoIndex}
-                    >
-                      <CloseButton
-                        onClick={requestClose}
-                        className="absolute right-3 top-3 z-[2]"
-                      />
-                      {displayYear != null && (
-                        <YearBadge
-                          year={displayYear}
-                          className="absolute left-3 top-3 z-[2]"
-                        />
-                      )}
-                    </PhotoGallery>
-                    <div className="flex w-full flex-col items-start px-6 pt-4">
-                      <p className="font-bbkv text-[16px] font-light leading-normal text-[#73767d]">
+                <div className="flex w-full flex-col gap-4 px-6 pt-6">
+                  <div className="relative flex w-full flex-col gap-3">
+                    <div className="flex w-full flex-col gap-2 pr-10">
+                      <p className="font-bbkv text-[16px] font-normal leading-normal text-[#f6f5f5]">
                         {meta}
                       </p>
-                      <h2 className="font-bbkv w-full text-[24px] font-bold leading-normal text-[#100f0e]">
+                      <h2 className="font-bbkv w-full text-[32px] font-black leading-normal text-[#f6f5f5]">
                         {title}
                       </h2>
-                      {description && (
-                        <div className="font-bbkv w-full py-2 text-[16px] leading-normal text-[#100f0e]">
-                          {description}
-                        </div>
-                      )}
-                      {displayTags.length > 0 && (
-                        <div className="flex w-full flex-wrap content-center items-center gap-1 py-2">
-                          {displayTags.map((t) => (
-                            <Chip
-                              key={t.id}
-                              chipStyle="secondary"
-                              active={false}
-                              interactive={false}
-                            >
-                              {t.nameRu}
-                            </Chip>
-                          ))}
-                        </div>
-                      )}
                     </div>
-                  </div>
-                ) : (
-                  <div className="flex w-full items-start gap-3 border-b border-[rgba(42,38,33,0.1)] px-6 pt-6">
-                    <div className="flex min-w-0 flex-1 flex-col items-start pb-4">
-                      <p className="font-bbkv text-[16px] font-light leading-normal text-[#73767d]">
-                        {meta}
+                    <CloseButton
+                      variant="dark"
+                      onClick={requestClose}
+                      className="absolute right-0 top-0"
+                    />
+                    {nowLabel ? (
+                      <p className="font-bbkv text-[16px] leading-normal text-[#727a90]">
+                        Сейчас: {nowLabel}
                       </p>
-                      <div className="font-bbkv w-full text-[24px] font-bold leading-normal text-[#100f0e]">
-                        {title}
-                      </div>
-                      {!cover && (
-                        <p className="font-bbkv mt-2 text-[16px] leading-normal text-[#73767d]">
-                          Архивных фото пока нет — можно открыть любой контур и
-                          дополнить здание.
+                    ) : null}
+                    {description ? (
+                      <div
+                        className={cn(
+                          "relative w-full py-2",
+                          !descExpanded && descLong && "max-h-[110px] overflow-hidden",
+                        )}
+                      >
+                        <p className="font-bbkv text-[16px] leading-normal text-[#fbfbfb]">
+                          {description}
                         </p>
-                      )}
-                    </div>
-                    <CloseButton onClick={requestClose} />
+                        {!descExpanded && descLong ? (
+                          <>
+                            <div
+                              aria-hidden
+                              className="pointer-events-none absolute inset-x-0 bottom-0 h-[72px]"
+                              style={{
+                                background:
+                                  "linear-gradient(180deg, rgba(29,29,29,0) 0%, rgba(29,29,29,0.35) 40%, #1d1d1d 78%)",
+                              }}
+                            />
+                            <button
+                              type="button"
+                              onClick={() => setDescExpanded(true)}
+                              className="font-bbkv absolute bottom-0 left-0 z-[1] inline-flex items-center gap-2 pb-[7px] pt-[5px] text-[16px] text-[#f8f8f7]"
+                            >
+                              Читать полностью
+                              {/* eslint-disable-next-line @next/next/no-img-element */}
+                              <img
+                                src="/ui-kit/object-card/arrow-down.svg"
+                                alt=""
+                                width={16}
+                                height={16}
+                                className="size-4"
+                                aria-hidden
+                              />
+                            </button>
+                          </>
+                        ) : null}
+                        {descExpanded && descLong ? (
+                          <button
+                            type="button"
+                            onClick={() => setDescExpanded(false)}
+                            className="font-bbkv mt-2 inline-flex items-center gap-2 text-[16px] text-[#f8f8f7]"
+                          >
+                            Свернуть
+                            {/* eslint-disable-next-line @next/next/no-img-element */}
+                            <img
+                              src="/ui-kit/object-card/arrow-down.svg"
+                              alt=""
+                              width={16}
+                              height={16}
+                              className="size-4 rotate-180"
+                              aria-hidden
+                            />
+                          </button>
+                        ) : null}
+                      </div>
+                    ) : null}
+                    {displayTags.length > 0 && (
+                      <div className="flex w-full flex-wrap content-center items-center gap-1 py-1">
+                        {displayTags.map((t) => (
+                          <Chip
+                            key={t.id}
+                            chipStyle="secondary"
+                            active={false}
+                            interactive={false}
+                          >
+                            {t.nameRu}
+                          </Chip>
+                        ))}
+                      </div>
+                    )}
                   </div>
-                )}
 
-                <div className="flex w-full items-start gap-2 border-b border-[rgba(42,38,33,0.1)] px-6 pb-[18px] pt-6">
+                  <ObjectCardTabs
+                    photos={photos}
+                    alt={title}
+                    photoIndex={photoIndex}
+                    onPhotoIndexChange={setPhotoIndex}
+                    initialTab="photos"
+                  />
+                </div>
+
+                {/* Same horizontal inset as card body (px-6 / 24px) — Figma Кнопки was 18px and looked broken */}
+                <div className="flex w-full items-start gap-2 bg-[#1d1d1d] px-6 py-[18px]">
                   {isTeam ? (
                     <Button
                       type="button"
-                      variant="primary"
+                      variant="secondary"
                       size="L"
                       onClick={openEdit}
                     >

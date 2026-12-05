@@ -25,6 +25,8 @@ export function PhotoGallery({
   index,
   onIndexChange,
   children,
+  /** `cover` = legacy top-of-card; `inset` = tab media frame (Figma rounded 8–12). */
+  frame = "cover",
 }: {
   photos: GalleryPhoto[];
   alt: string;
@@ -34,6 +36,7 @@ export function PhotoGallery({
   onIndexChange?: (i: number) => void;
   /** Overlay content (CloseButton, YearBadge) — stays above arrows. */
   children?: ReactNode;
+  frame?: "cover" | "inset";
 }) {
   const count = photos.length;
   const [internal, setInternal] = useState(0);
@@ -82,7 +85,9 @@ export function PhotoGallery({
     <div
       className={cn(
         // Fixed Figma cover height — img is absolute so decode never changes layout.
-        "group/gallery relative h-[259px] w-full shrink-0 overflow-hidden rounded-t-[12px] bg-[#dbdbdb]",
+        "group/gallery relative w-full shrink-0 overflow-hidden bg-[#dbdbdb]",
+        frame === "cover" && "h-[259px] rounded-t-[12px]",
+        frame === "inset" && "aspect-[552/275] rounded-[8px]",
         multi && "bg-[#100f0e]",
         className,
       )}

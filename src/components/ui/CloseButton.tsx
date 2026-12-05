@@ -3,14 +3,14 @@
 import type { ButtonHTMLAttributes } from "react";
 import { cn } from "./cn";
 
-export type CloseButtonVariant = "filled" | "ghost";
+export type CloseButtonVariant = "filled" | "ghost" | "dark";
 
 export type CloseButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
   variant?: CloseButtonVariant;
   size?: 32 | 12;
 };
 
-/** Figma Button Close (24:1359) — filled / ghost × default/hover/focused. */
+/** Figma Button Close — filled / ghost / dark (object card 5555:3120). */
 export function CloseButton({
   variant = "filled",
   size = 32,
@@ -20,6 +20,11 @@ export function CloseButton({
   ...rest
 }: CloseButtonProps) {
   const small = size === 12;
+  const iconSrc = small
+    ? "/ui-kit/close-small.svg"
+    : variant === "dark"
+      ? "/ui-kit/object-card/close-x-light.svg"
+      : "/ui-kit/close-x.svg";
   return (
     <button
       type={type}
@@ -32,13 +37,15 @@ export function CloseButton({
           "bg-[#d2d2d2] hover:bg-[#c7c7c7] focus-visible:border-2 focus-visible:border-[#bbbec1]",
         variant === "ghost" &&
           "bg-transparent hover:bg-[#dbdbdb] focus-visible:border-2 focus-visible:border-black",
+        variant === "dark" &&
+          "bg-[#444] hover:bg-[#555] focus-visible:border-2 focus-visible:border-[#bbbec1]",
         className,
       )}
       {...rest}
     >
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img
-        src={small ? "/ui-kit/close-small.svg" : "/ui-kit/close-x.svg"}
+        src={iconSrc}
         alt=""
         width={small ? 12 : 24}
         height={small ? 12 : 24}
